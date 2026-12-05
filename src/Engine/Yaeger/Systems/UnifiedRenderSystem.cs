@@ -35,10 +35,11 @@ public class UnifiedRenderSystem(
     private readonly List<TilemapCommand> _tilemapCommands = [];
     private readonly List<TextCommand> _textCommands = [];
 
-    // Per-tilemap tile UV cache, keyed by entity. See TileUvCache.
-    private readonly Dictionary<Entity, TileUvCache> _tileUvCaches = [];
-    private readonly List<Entity> _staleCacheScratch = [];
-    private int _frameNumber;
+    // Tile UV tables, one per distinct tileset (not per map or per cell). See TileUvTable.
+    private readonly Dictionary<
+        (string TexturePath, int Columns, int Rows),
+        TileUvTable
+    > _tileUvTables = [];
 
     // Last texture-size lookup, so a run of sprite-sheet entities sharing one texture does one
     // string-keyed lookup instead of one each.
@@ -87,7 +88,6 @@ public class UnifiedRenderSystem(
     /// </summary>
     public void Render(bool clear)
     {
-        _frameNumber++;
         _lastSizePath = null; // sizes can change between frames (hot reload, async load)
         UpdateCamera();
         BuildCommandQueue();
@@ -146,7 +146,6 @@ public class UnifiedRenderSystem(
             SetTextSpace(false);
 
         renderer?.EndFrame();
-        PruneTileUvCaches();
     }
 
     // Text always draws under an identity surface camera (native TextRenderer has none), so a
@@ -273,7 +272,7 @@ public class UnifiedRenderSystem(
                     RenderCommandKind.Tilemap,
                     _tilemapCommands.Count
                 );
-                _tilemapCommands.Add(new TilemapCommand(entity, transform, tilemap));
+                _tilemapCommands.Add(new TilemapCommand(transform, tilemap));
             }
         }
 
@@ -332,8 +331,10 @@ public class UnifiedRenderSystem(
         if (renderer is null || viewport is null)
             return;
 
-        foreach (var (_, camera) in world.GetStore<Camera2D>().All())
+        // Enumerate the store directly: its struct enumerator allocates nothing, unlike All().
+        foreach (var pair in world.GetStore<Camera2D>())
         {
+            var camera = pair.Value;
             var aspectRatio = viewport.AspectRatio;
             _activeCamera = camera;
             _aspectRatio = aspectRatio;
@@ -358,7 +359,9 @@ public class UnifiedRenderSystem(
         if (columnMin > columnMax || rowMin > rowMax)
             return;
 
-        var cache = GetTileUvCache(command.Entity, map);
+        var uvs = GetTileUvTable(map.Tileset);
+        var uvMin = uvs.UvMin;
+        var uvMax = uvs.UvMax;
         var texturePath = map.Tileset.TexturePath;
 
         // The map's own placement is one affine transform; a tile is that transform applied to
@@ -377,17 +380,22 @@ public class UnifiedRenderSystem(
             var rowOrigin = origin + stepY * (map.Height - 1 - row + 0.5f);
             for (var column = columnMin; column <= columnMax; column++)
             {
-                var cell = row * map.Width + column;
-                if (tiles[cell] == Tilemap.EmptyTile)
+                var tileIndex = tiles[row * map.Width + column];
+                if (tileIndex == Tilemap.EmptyTile)
                     continue;
+
+                // An index outside the tileset (only possible by writing Tiles directly; SetTile
+                // validates) throws here, when the cell is actually drawn.
+                if ((uint)tileIndex >= (uint)uvMin.Length)
+                    map.Tileset.GetTileUv(tileIndex);
 
                 renderer!.SubmitQuad(
                     rowOrigin + stepX * (column + 0.5f),
                     stepX,
                     stepY,
                     texturePath,
-                    cache.UvMin[cell],
-                    cache.UvMax[cell],
+                    uvMin[tileIndex],
+                    uvMax[tileIndex],
                     tint
                 );
             }
@@ -400,38 +408,20 @@ public class UnifiedRenderSystem(
     /// re-resolves only the cells that changed. A change to the tileset, or to the texture's
     /// size (async load, hot reload), rebuilds the whole cache.
     /// </summary>
-    private TileUvCache GetTileUvCache(Entity entity, in Tilemap map)
+    private TileUvTable GetTileUvTable(Tileset tileset)
     {
-        var textureSize = GetTextureSize(map.Tileset.TexturePath);
+        var textureSize = GetTextureSize(tileset.TexturePath);
+        var key = (tileset.TexturePath, tileset.Columns, tileset.Rows);
 
-        if (
-            !_tileUvCaches.TryGetValue(entity, out var cache)
-            || !cache.Matches(map.Tileset, textureSize, map.Tiles.Length)
-        )
+        // The texture size feeds the half-texel inset, and it can change: unknown until an
+        // async load finishes (browser), or different after a hot reload.
+        if (!_tileUvTables.TryGetValue(key, out var table) || table.TextureSize != textureSize)
         {
-            cache = new TileUvCache(map.Tileset, textureSize, map.Tiles.Length);
-            _tileUvCaches[entity] = cache;
+            table = new TileUvTable(tileset, textureSize);
+            _tileUvTables[key] = table;
         }
 
-        cache.LastUsedFrame = _frameNumber;
-        cache.Sync(map.Tiles);
-        return cache;
-    }
-
-    private void PruneTileUvCaches()
-    {
-        if (_tileUvCaches.Count == 0)
-            return;
-
-        _staleCacheScratch.Clear();
-        foreach (var (entity, cache) in _tileUvCaches)
-        {
-            if (cache.LastUsedFrame != _frameNumber)
-                _staleCacheScratch.Add(entity);
-        }
-
-        foreach (var entity in _staleCacheScratch)
-            _tileUvCaches.Remove(entity);
+        return table;
     }
 
     /// <summary>
@@ -519,62 +509,29 @@ public class UnifiedRenderSystem(
         Vector4 Color
     );
 
-    private readonly record struct TilemapCommand(
-        Entity Entity,
-        Transform2D Transform,
-        Tilemap Tilemap
-    );
+    private readonly record struct TilemapCommand(Transform2D Transform, Tilemap Tilemap);
 
     private readonly record struct TextCommand(Matrix4x4 Transform, Text Component);
 
     /// <summary>
-    /// Cached per-cell UV rectangles for one tilemap (the expensive per-tile work that never
-    /// changes while the tiles don't). Holds a snapshot of the tile indices it was built from,
-    /// so it detects edits made through <c>SetTile</c> or by writing <c>Tiles</c> directly.
+    /// The UV rectangle of every tile in one tileset, for one texture size. A tile's UVs depend
+    /// only on its index, the tileset grid and the texture size — never on the map — so the table
+    /// has one entry per tile in the tileset, is shared by every map using that tileset, and
+    /// needs no invalidation when a map's tiles are edited.
     /// </summary>
-    private sealed class TileUvCache
+    private sealed class TileUvTable
     {
-        private readonly Tileset _tileset;
-        private readonly Vector2 _textureSize;
-        private readonly int[] _snapshot;
-
+        public readonly Vector2 TextureSize;
         public readonly Vector2[] UvMin;
         public readonly Vector2[] UvMax;
-        public int LastUsedFrame;
-        private bool _filled;
 
-        public TileUvCache(Tileset tileset, Vector2 textureSize, int cellCount)
+        public TileUvTable(Tileset tileset, Vector2 textureSize)
         {
-            _tileset = tileset;
-            _textureSize = textureSize;
-            _snapshot = new int[cellCount];
-            UvMin = new Vector2[cellCount];
-            UvMax = new Vector2[cellCount];
-        }
-
-        public bool Matches(Tileset tileset, Vector2 textureSize, int cellCount) =>
-            _snapshot.Length == cellCount
-            && _textureSize == textureSize
-            && _tileset.Columns == tileset.Columns
-            && _tileset.Rows == tileset.Rows
-            && string.Equals(_tileset.TexturePath, tileset.TexturePath, StringComparison.Ordinal);
-
-        public void Sync(int[] tiles)
-        {
-            if (_filled && tiles.AsSpan().SequenceEqual(_snapshot))
-                return;
-
-            for (var i = 0; i < tiles.Length; i++)
-            {
-                if (_filled && tiles[i] == _snapshot[i])
-                    continue;
-
-                _snapshot[i] = tiles[i];
-                if (tiles[i] != Tilemap.EmptyTile)
-                    (UvMin[i], UvMax[i]) = _tileset.GetTileUv(tiles[i], _textureSize);
-            }
-
-            _filled = true;
+            TextureSize = textureSize;
+            UvMin = new Vector2[tileset.TileCount];
+            UvMax = new Vector2[tileset.TileCount];
+            for (var i = 0; i < UvMin.Length; i++)
+                (UvMin[i], UvMax[i]) = tileset.GetTileUv(i, textureSize);
         }
     }
 }

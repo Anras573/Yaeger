@@ -78,6 +78,84 @@ public class UnifiedRenderSystemCacheAndOrderTests
     }
 
     [Fact]
+    public void Render_TileWrittenDirectlyToTilesArray_ShouldUseUpdatedUv()
+    {
+        var (world, e) = WorldWithMap(Map(0, 0));
+        var surface = new FakeSurface();
+        var system = new UnifiedRenderSystem(surface, null, world);
+        system.Render();
+
+        world.GetComponent<Tilemap>(e).Tiles[0] = 2; // bypasses SetTile
+        system.Render();
+
+        Assert.Equal(
+            new Tileset("t.png", 2, 2).GetTileUv(2, surface.TextureSize).UvMin,
+            surface.Quads[0].UvMin
+        );
+    }
+
+    [Fact]
+    public void Render_TwoMapsSharingATileset_ShouldResolveTheSameUvs()
+    {
+        var (world, _) = WorldWithMap(Map(1, 3));
+        var second = world.CreateEntity();
+        world.AddComponent(second, new Transform2D(new Vector2(10f, 0f)));
+        world.AddComponent(second, Map(3, 1));
+        var surface = new FakeSurface();
+        var system = new UnifiedRenderSystem(surface, null, world);
+
+        system.Render();
+
+        Assert.Equal(4, surface.Quads.Count);
+        Assert.Equal(surface.Quads[0].UvMin, surface.Quads[3].UvMin);
+        Assert.Equal(surface.Quads[1].UvMin, surface.Quads[2].UvMin);
+    }
+
+    [Fact]
+    public void Render_TileIndexOutsideTileset_ShouldThrowEveryFrameItIsDrawn()
+    {
+        var (world, e) = WorldWithMap(Map(0, 0));
+        var surface = new FakeSurface();
+        var system = new UnifiedRenderSystem(surface, null, world);
+        system.Render();
+
+        world.GetComponent<Tilemap>(e).Tiles[1] = 99; // the 2x2 tileset has 4 tiles
+
+        // Not just once: a bad index must never settle into drawing stale UVs silently.
+        Assert.Throws<ArgumentOutOfRangeException>(() => system.Render());
+        Assert.Throws<ArgumentOutOfRangeException>(() => system.Render());
+    }
+
+    [Fact]
+    public void Render_SteadyState_ShouldAllocateNothing()
+    {
+        var (world, _) = WorldWithMap(Map(0, 1, 2, 3));
+        var camera = world.CreateEntity();
+        world.AddComponent(camera, new Camera2D(Vector2.Zero));
+        var sprite = world.CreateEntity();
+        world.AddComponent(sprite, new Transform2D(Vector2.Zero));
+        world.AddComponent(sprite, new Sprite("s.png"));
+        var surface = new FakeSurface();
+        var system = new UnifiedRenderSystem(surface, null, world, new FixedViewport());
+        for (var i = 0; i < 5; i++) // warm up: JIT and list growth
+            system.Render();
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0; i < 20; i++)
+            system.Render();
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal(0, allocated);
+    }
+
+    private sealed class FixedViewport : IViewport
+    {
+        public Vector2 Size => new(1280f, 720f);
+
+        public float PixelRatio => 1f;
+    }
+
+    [Fact]
     public void Render_TextureSizeChanges_ShouldRebuildCachedUvs()
     {
         var (world, _) = WorldWithMap(Map(0));

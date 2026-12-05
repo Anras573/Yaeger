@@ -73,15 +73,18 @@ camera entity present), only the tiles intersecting the camera's visible span ar
 submitted each frame. Maps with a rotated `Transform2D` fall back to submitting every
 tile (conservative — never culls a visible tile).
 
-### Submission cost and the UV cache
+### Submission cost and the UV table
 
-`UnifiedRenderSystem` keeps a per-tilemap cache of each cell's UV rectangle (the
-half-texel-inset lookup against the texture size), so a static map does not re-resolve
-UVs every frame. Each frame it compares the tile array against the snapshot the cache was
-built from (one vectorised compare): unchanged means no per-tile UV work at all; after
-`SetTile` (or any direct write to `Tiles`) only the changed cells are re-resolved. A change
-to the tileset, or to the texture's size (async load in the browser, hot reload), rebuilds
-the whole cache. Caches are dropped when their tilemap entity disappears.
+A tile's UV rectangle (including the half-texel inset against the texture size) depends only on
+its index in the tileset, not on where it sits in a map. `UnifiedRenderSystem` therefore keeps
+one small UV table per distinct tileset — one entry per tile in the tileset, shared by every map
+that uses it — and a visible cell is a single table lookup. Editing a map (`SetTile`, or writing
+`Tiles` directly) needs no invalidation, and the per-frame cost depends only on the tiles that
+are visible, never on the size of the map. The table is rebuilt when the texture's size changes
+(async load in the browser, hot reload).
+
+A tile index outside the tileset (only possible by writing `Tiles` directly; `SetTile` validates)
+throws `ArgumentOutOfRangeException` when that cell is drawn.
 
 Visible tiles are submitted through
 `IRenderSurface.SubmitQuad(center, xAxis, yAxis, texturePath, uvMin, uvMax, color)`: the
