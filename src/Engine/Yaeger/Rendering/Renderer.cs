@@ -297,6 +297,7 @@ public class Renderer : IRenderSurface, IDisposable
         _ebo.Dispose();
         _textureShader.Dispose();
         _textureManager.Dispose();
+        _textures.Clear(); // cached Texture objects are disposed with the manager
     }
 
     private readonly record struct QuadSubmission(

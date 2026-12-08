@@ -46,7 +46,8 @@ public interface IRenderSurface
     /// (the unit quad's X and Y steps after transformation). It draws exactly what the
     /// equivalent matrix would, but lets bulk submitters (tilemaps) skip building a matrix
     /// per quad. The default builds that matrix and forwards; the built-in surfaces override
-    /// it to queue the placement directly.
+    /// it to queue the placement directly. The placement is 2D: Z is fixed at 0, so use the
+    /// <see cref="Matrix4x4"/> overload if a quad needs depth.
     /// </summary>
     void SubmitQuad(
         Vector2 center,

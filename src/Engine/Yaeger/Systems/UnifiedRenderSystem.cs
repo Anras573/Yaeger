@@ -41,6 +41,11 @@ public class UnifiedRenderSystem(
         TileUvTable
     > _tileUvTables = [];
 
+    // Tables not used for this many frames are dropped, so tilesets that come and go (level
+    // streaming) do not accumulate. The sweep itself runs once per interval.
+    private const int TableIdleFrames = 600;
+    private int _frame;
+
     // Last texture-size lookup, so a run of sprite-sheet entities sharing one texture does one
     // string-keyed lookup instead of one each.
     private string? _lastSizePath;
@@ -89,6 +94,7 @@ public class UnifiedRenderSystem(
     public void Render(bool clear)
     {
         _lastSizePath = null; // sizes can change between frames (hot reload, async load)
+        EvictIdleTileUvTables();
         UpdateCamera();
         BuildCommandQueue();
 
@@ -422,7 +428,24 @@ public class UnifiedRenderSystem(
             _tileUvTables[key] = table;
         }
 
+        table.LastUsedFrame = _frame;
         return table;
+    }
+
+    private void EvictIdleTileUvTables()
+    {
+        _frame++;
+        if (_tileUvTables.Count == 0 || _frame % TableIdleFrames != 0)
+            return;
+
+        List<(string, int, int)>? stale = null;
+        foreach (var (key, table) in _tileUvTables)
+            if (_frame - table.LastUsedFrame >= TableIdleFrames)
+                (stale ??= []).Add(key);
+
+        if (stale is not null)
+            foreach (var key in stale)
+                _tileUvTables.Remove(key);
     }
 
     /// <summary>
@@ -523,6 +546,7 @@ public class UnifiedRenderSystem(
     private sealed class TileUvTable
     {
         public readonly Vector2 TextureSize;
+        public int LastUsedFrame;
         public readonly Vector2[] UvMin;
         public readonly Vector2[] UvMax;
 
