@@ -72,8 +72,8 @@ public class UnifiedRenderSystem(
             : renderer is not null ? renderer.GetTextureSize(path)
             : default;
 
-        // Only remember a known size: an unknown one (browser: texture still loading) must be
-        // re-queried so the half-texel inset kicks in once the texture arrives.
+        // An unknown (zero) size is stored too, but the check above never reuses it, so it is
+        // re-queried and the half-texel inset kicks in once the texture arrives (browser).
         _lastSizePath = path;
         _lastSize = size;
         return size;
@@ -403,10 +403,11 @@ public class UnifiedRenderSystem(
     }
 
     /// <summary>
-    /// Returns the UV cache for a tilemap, creating it or patching it to match the current
-    /// tiles. A static map costs one vectorised compare of the tile array per frame; an edit
-    /// re-resolves only the cells that changed. A change to the tileset, or to the texture's
-    /// size (async load, hot reload), rebuilds the whole cache.
+    /// Returns the shared UV table for a tileset, building it on first use. The table depends
+    /// only on the tileset grid and the texture size (never on a map's tiles), so map edits
+    /// need no invalidation; it is rebuilt only when the texture's size changes (async load,
+    /// hot reload). Keying on (path, columns, rows) is sufficient because a
+    /// <see cref="Tileset"/> always has exactly <c>Columns * Rows</c> tiles.
     /// </summary>
     private TileUvTable GetTileUvTable(Tileset tileset)
     {
