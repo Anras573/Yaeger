@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.InteropServices;
 using Yaeger.ECS;
 using Yaeger.Graphics;
 using Yaeger.Platform;
@@ -24,13 +25,37 @@ public class UnifiedRenderSystem(
     Func<string, Vector2>? textureSizeProvider = null
 )
 {
-    private readonly List<RenderCommand> _commands = Validate(renderer, textRenderer);
+    // Commands are split by kind into compact payload lists; the sort runs over a parallel
+    // (key, payload index) pair of lists instead of over fat structs with a delegate.
+    // Key layout (high to low): biased layer | biased entity id | kind (2 bits), so an
+    // unsigned compare reproduces layer, then entity id, then kind exactly.
+    private readonly List<UInt128> _keys = Validate(renderer, textRenderer);
+    private readonly List<int> _payloadIndices = [];
+    private readonly List<QuadCommand> _quadCommands = [];
+    private readonly List<TilemapCommand> _tilemapCommands = [];
+    private readonly List<TextCommand> _textCommands = [];
+
+    // Tile UV tables, one per distinct tileset (not per map or per cell). See TileUvTable.
+    private readonly Dictionary<
+        (string TexturePath, int Columns, int Rows),
+        TileUvTable
+    > _tileUvTables = [];
+
+    // Tables not used for this many frames are dropped, so tilesets that come and go (level
+    // streaming) do not accumulate. The sweep itself runs once per interval.
+    private const int TableIdleFrames = 600;
+    private int _frame;
+
+    // Last texture-size lookup, so a run of sprite-sheet entities sharing one texture does one
+    // string-keyed lookup instead of one each.
+    private string? _lastSizePath;
+    private Vector2 _lastSize;
 
     // Active camera state captured during UpdateCamera, used for tilemap culling.
     private Camera2D? _activeCamera;
     private float _aspectRatio = 1f;
 
-    private static List<RenderCommand> Validate(
+    private static List<UInt128> Validate(
         IRenderSurface? renderer,
         ITextRenderSurface? textRenderer
     )
@@ -42,10 +67,22 @@ public class UnifiedRenderSystem(
         return [];
     }
 
-    private Vector2 GetTextureSize(string path) =>
-        textureSizeProvider is not null ? textureSizeProvider(path)
-        : renderer is not null ? renderer.GetTextureSize(path)
-        : default;
+    private Vector2 GetTextureSize(string path)
+    {
+        if (ReferenceEquals(path, _lastSizePath) && _lastSize != Vector2.Zero)
+            return _lastSize;
+
+        var size =
+            textureSizeProvider is not null ? textureSizeProvider(path)
+            : renderer is not null ? renderer.GetTextureSize(path)
+            : default;
+
+        // An unknown (zero) size is stored too, but the check above never reuses it, so it is
+        // re-queried and the half-texel inset kicks in once the texture arrives (browser).
+        _lastSizePath = path;
+        _lastSize = size;
+        return size;
+    }
 
     /// <summary>Renders the frame, clearing the target first.</summary>
     public void Render() => Render(clear: true);
@@ -56,54 +93,58 @@ public class UnifiedRenderSystem(
     /// </summary>
     public void Render(bool clear)
     {
+        _lastSizePath = null; // sizes can change between frames (hot reload, async load)
+        EvictIdleTileUvTables();
         UpdateCamera();
         BuildCommandQueue();
 
         renderer?.BeginFrame(clear);
 
         var screenSpace = false;
-        foreach (var command in _commands)
+        for (var i = 0; i < _keys.Count; i++)
         {
+            var kind = (RenderCommandKind)(int)(ulong)(_keys[i] & KindMask);
+            var payload = _payloadIndices[i];
+
             // Text is screen-space on every runtime: native TextRenderer has no camera, so the
             // browser (which draws glyphs as quads through the camera-aware surface) must
             // match. Switching the camera flushes the quads queued under the previous one.
-            var wantScreenSpace = command.Kind == RenderCommandKind.Text;
+            var wantScreenSpace = kind == RenderCommandKind.Text;
             if (wantScreenSpace != screenSpace)
             {
                 SetTextSpace(wantScreenSpace);
                 screenSpace = wantScreenSpace;
             }
 
-            switch (command.Kind)
+            switch (kind)
             {
                 case RenderCommandKind.Sprite:
                 case RenderCommandKind.SpriteSheet:
+                    var quad = CollectionsMarshal.AsSpan(_quadCommands)[payload];
                     renderer!.SubmitQuad(
-                        command.Transform,
-                        command.TexturePath!,
-                        command.UvMin,
-                        command.UvMax,
-                        command.Color
+                        quad.Transform,
+                        quad.TexturePath,
+                        quad.UvMin,
+                        quad.UvMax,
+                        quad.Color
                     );
                     break;
                 case RenderCommandKind.Tilemap:
-                    SubmitTilemap(command);
+                    SubmitTilemap(in CollectionsMarshal.AsSpan(_tilemapCommands)[payload]);
                     break;
                 case RenderCommandKind.Text:
                     renderer?.FlushQueuedQuads();
+                    ref readonly var text = ref CollectionsMarshal.AsSpan(_textCommands)[payload];
                     textRenderer!.DrawText(
-                        command.TextComponent.Content,
-                        TextTransform(command),
-                        command.TextComponent.FontObject
-                            ?? (IFontHandle)command.TextComponent.FontHandle,
-                        command.TextComponent.FontSize,
-                        command.TextComponent.Color
+                        text.Component.Content,
+                        TextTransform(in text),
+                        text.Component.FontObject ?? (IFontHandle)text.Component.FontHandle,
+                        text.Component.FontSize,
+                        text.Component.Color
                     );
                     break;
                 default:
-                    throw new InvalidOperationException(
-                        $"Unknown render command kind: {command.Kind}"
-                    );
+                    throw new InvalidOperationException($"Unknown render command kind: {kind}");
             }
         }
 
@@ -115,8 +156,8 @@ public class UnifiedRenderSystem(
 
     // Text always draws under an identity surface camera (native TextRenderer has none), so a
     // world-space label bakes the camera into its transform instead. Both runtimes then agree.
-    private Matrix4x4 TextTransform(in RenderCommand command) =>
-        command.TextComponent.WorldSpace && _activeCamera is { } camera
+    private Matrix4x4 TextTransform(in TextCommand command) =>
+        command.Component.WorldSpace && _activeCamera is { } camera
             ? command.Transform * camera.ViewProjection(_aspectRatio)
             : command.Transform;
 
@@ -130,7 +171,11 @@ public class UnifiedRenderSystem(
 
     private void BuildCommandQueue()
     {
-        _commands.Clear();
+        _keys.Clear();
+        _payloadIndices.Clear();
+        _quadCommands.Clear();
+        _tilemapCommands.Clear();
+        _textCommands.Clear();
 
         if (renderer != null)
         {
@@ -152,12 +197,22 @@ public class UnifiedRenderSystem(
                 )
                     continue;
 
-                _commands.Add(
-                    RenderCommand.ForSprite(
-                        entity,
-                        GetRenderLayerValue(renderLayerStore, entity),
+                var (flippedMin, flippedMax) = Sprite.ApplyFlip(
+                    Vector2.Zero,
+                    Vector2.One,
+                    sprite.FlipX,
+                    sprite.FlipY
+                );
+                AddQuad(
+                    entity,
+                    GetRenderLayerValue(renderLayerStore, entity),
+                    RenderCommandKind.Sprite,
+                    new QuadCommand(
                         transform.TransformMatrix,
-                        sprite
+                        sprite.TexturePath,
+                        flippedMin,
+                        flippedMax,
+                        sprite.Tint.ToVector4()
                     )
                 );
             }
@@ -191,10 +246,11 @@ public class UnifiedRenderSystem(
                         spriteForFlip.FlipY
                     );
 
-                _commands.Add(
-                    RenderCommand.ForSpriteSheet(
-                        entity,
-                        GetRenderLayerValue(renderLayerStore, entity),
+                AddQuad(
+                    entity,
+                    GetRenderLayerValue(renderLayerStore, entity),
+                    RenderCommandKind.SpriteSheet,
+                    new QuadCommand(
                         transform.TransformMatrix,
                         sheet.TexturePath,
                         uvMin,
@@ -216,14 +272,13 @@ public class UnifiedRenderSystem(
                 if (tilemap.Tiles is null || tilemap.Tileset.TileCount <= 0)
                     continue;
 
-                _commands.Add(
-                    RenderCommand.ForTilemap(
-                        entity,
-                        GetRenderLayerValue(renderLayerStore, entity),
-                        transform,
-                        tilemap
-                    )
+                AddKey(
+                    entity,
+                    GetRenderLayerValue(renderLayerStore, entity),
+                    RenderCommandKind.Tilemap,
+                    _tilemapCommands.Count
                 );
+                _tilemapCommands.Add(new TilemapCommand(transform, tilemap));
             }
         }
 
@@ -238,31 +293,36 @@ public class UnifiedRenderSystem(
                 >()
             )
             {
-                _commands.Add(
-                    RenderCommand.ForText(
-                        entity,
-                        GetRenderLayerValue(renderLayerStore, entity),
-                        transform.TransformMatrix,
-                        text
-                    )
+                AddKey(
+                    entity,
+                    GetRenderLayerValue(renderLayerStore, entity),
+                    RenderCommandKind.Text,
+                    _textCommands.Count
                 );
+                _textCommands.Add(new TextCommand(transform.TransformMatrix, text));
             }
         }
 
-        _commands.Sort(
-            static (a, b) =>
-            {
-                var layerComparison = a.Layer.CompareTo(b.Layer);
-                if (layerComparison != 0)
-                    return layerComparison;
-
-                var entityComparison = a.Entity.Id.CompareTo(b.Entity.Id);
-                if (entityComparison != 0)
-                    return entityComparison;
-
-                return a.Kind.CompareTo(b.Kind);
-            }
+        // Unstable sort is fine: keys are unique (an entity has at most one command per kind).
+        MemoryExtensions.Sort(
+            CollectionsMarshal.AsSpan(_keys),
+            CollectionsMarshal.AsSpan(_payloadIndices)
         );
+    }
+
+    private void AddQuad(Entity entity, int layer, RenderCommandKind kind, in QuadCommand command)
+    {
+        AddKey(entity, layer, kind, _quadCommands.Count);
+        _quadCommands.Add(command);
+    }
+
+    private void AddKey(Entity entity, int layer, RenderCommandKind kind, int payloadIndex)
+    {
+        // XOR with int.MinValue maps signed order onto unsigned order.
+        var high = (ulong)(uint)(layer ^ int.MinValue);
+        var low = ((ulong)(uint)(entity.Id ^ int.MinValue) << 2) | (ulong)kind;
+        _keys.Add(new UInt128(high, low));
+        _payloadIndices.Add(payloadIndex);
     }
 
     private static int GetRenderLayerValue(
@@ -277,8 +337,10 @@ public class UnifiedRenderSystem(
         if (renderer is null || viewport is null)
             return;
 
-        foreach (var (_, camera) in world.GetStore<Camera2D>().All())
+        // Enumerate the store directly: its struct enumerator allocates nothing, unlike All().
+        foreach (var pair in world.GetStore<Camera2D>())
         {
+            var camera = pair.Value;
             var aspectRatio = viewport.AspectRatio;
             _activeCamera = camera;
             _aspectRatio = aspectRatio;
@@ -289,10 +351,10 @@ public class UnifiedRenderSystem(
         renderer.SetCamera(Matrix4x4.Identity);
     }
 
-    private void SubmitTilemap(in RenderCommand command)
+    private void SubmitTilemap(in TilemapCommand command)
     {
-        var map = command.TilemapComponent;
-        var mapTransform = command.SourceTransform;
+        var map = command.Tilemap;
+        var mapTransform = command.Transform;
         var tint = map.Tint.ToVector4();
 
         var (columnMin, columnMax, rowMin, rowMax) = _activeCamera is { } camera
@@ -303,38 +365,87 @@ public class UnifiedRenderSystem(
         if (columnMin > columnMax || rowMin > rowMax)
             return;
 
-        var textureSize = GetTextureSize(map.Tileset.TexturePath);
+        var uvs = GetTileUvTable(map.Tileset);
+        var uvMin = uvs.UvMin;
+        var uvMax = uvs.UvMax;
+        var texturePath = map.Tileset.TexturePath;
 
+        // The map's own placement is one affine transform; a tile is that transform applied to
+        // an axis-aligned cell, so per tile we only step along the map's basis vectors instead
+        // of building and multiplying matrices. matrix rows: M1x = image of +X, M2x = image of +Y.
+        var matrix = mapTransform.TransformMatrix;
+        var stepX = new Vector2(matrix.M11, matrix.M12) * map.TileSize.X; // one tile right
+        var stepY = new Vector2(matrix.M21, matrix.M22) * map.TileSize.Y; // one tile up
+        var origin = new Vector2(matrix.M41, matrix.M42);
+
+        var tiles = map.Tiles.AsSpan();
         for (var row = rowMin; row <= rowMax; row++)
         {
+            // Cell centre = (column + 0.5, (Height - 1 - row) + 0.5) tiles from the map origin
+            // (row 0 is the top row, hence the flip into the Y-up world).
+            var rowOrigin = origin + stepY * (map.Height - 1 - row + 0.5f);
             for (var column = columnMin; column <= columnMax; column++)
             {
-                var tileIndex = map.Tiles[row * map.Width + column];
+                var tileIndex = tiles[row * map.Width + column];
                 if (tileIndex == Tilemap.EmptyTile)
                     continue;
 
-                var (uvMin, uvMax) = map.Tileset.GetTileUv(tileIndex, textureSize);
-
-                // Tile quad in map-local space: the unit quad is centred on the origin, so
-                // scale it to tile size and translate to the cell centre (row 0 is the top
-                // row, hence the Height - 1 - row flip into the Y-up world).
-                var local =
-                    Matrix4x4.CreateScale(map.TileSize.X, map.TileSize.Y, 1f)
-                    * Matrix4x4.CreateTranslation(
-                        (column + 0.5f) * map.TileSize.X,
-                        (map.Height - 1 - row + 0.5f) * map.TileSize.Y,
-                        0f
-                    );
+                // An index outside the tileset (only possible by writing Tiles directly; SetTile
+                // validates) throws here, when the cell is actually drawn.
+                if ((uint)tileIndex >= (uint)uvMin.Length)
+                    map.Tileset.GetTileUv(tileIndex);
 
                 renderer!.SubmitQuad(
-                    local * command.Transform,
-                    map.Tileset.TexturePath,
-                    uvMin,
-                    uvMax,
+                    rowOrigin + stepX * (column + 0.5f),
+                    stepX,
+                    stepY,
+                    texturePath,
+                    uvMin[tileIndex],
+                    uvMax[tileIndex],
                     tint
                 );
             }
         }
+    }
+
+    /// <summary>
+    /// Returns the shared UV table for a tileset, building it on first use. The table depends
+    /// only on the tileset grid and the texture size (never on a map's tiles), so map edits
+    /// need no invalidation; it is rebuilt only when the texture's size changes (async load,
+    /// hot reload). Keying on (path, columns, rows) is sufficient because a
+    /// <see cref="Tileset"/> always has exactly <c>Columns * Rows</c> tiles.
+    /// </summary>
+    private TileUvTable GetTileUvTable(Tileset tileset)
+    {
+        var textureSize = GetTextureSize(tileset.TexturePath);
+        var key = (tileset.TexturePath, tileset.Columns, tileset.Rows);
+
+        // The texture size feeds the half-texel inset, and it can change: unknown until an
+        // async load finishes (browser), or different after a hot reload.
+        if (!_tileUvTables.TryGetValue(key, out var table) || table.TextureSize != textureSize)
+        {
+            table = new TileUvTable(tileset, textureSize);
+            _tileUvTables[key] = table;
+        }
+
+        table.LastUsedFrame = _frame;
+        return table;
+    }
+
+    private void EvictIdleTileUvTables()
+    {
+        _frame++;
+        if (_tileUvTables.Count == 0 || _frame % TableIdleFrames != 0)
+            return;
+
+        List<(string, int, int)>? stale = null;
+        foreach (var (key, table) in _tileUvTables)
+            if (_frame - table.LastUsedFrame >= TableIdleFrames)
+                (stale ??= []).Add(key);
+
+        if (stale is not null)
+            foreach (var key in stale)
+                _tileUvTables.Remove(key);
     }
 
     /// <summary>
@@ -411,109 +522,41 @@ public class UnifiedRenderSystem(
         Text = 3,
     }
 
-    private readonly record struct RenderCommand(
-        Entity Entity,
-        int Layer,
-        RenderCommandKind Kind,
+    // Low bits of a sort key hold the kind.
+    private static readonly UInt128 KindMask = 3;
+
+    private readonly record struct QuadCommand(
         Matrix4x4 Transform,
-        string? TexturePath,
+        string TexturePath,
         Vector2 UvMin,
         Vector2 UvMax,
-        Vector4 Color,
-        Text TextComponent,
-        Tilemap TilemapComponent,
-        Transform2D SourceTransform
-    )
+        Vector4 Color
+    );
+
+    private readonly record struct TilemapCommand(Transform2D Transform, Tilemap Tilemap);
+
+    private readonly record struct TextCommand(Matrix4x4 Transform, Text Component);
+
+    /// <summary>
+    /// The UV rectangle of every tile in one tileset, for one texture size. A tile's UVs depend
+    /// only on its index, the tileset grid and the texture size — never on the map — so the table
+    /// has one entry per tile in the tileset, is shared by every map using that tileset, and
+    /// needs no invalidation when a map's tiles are edited.
+    /// </summary>
+    private sealed class TileUvTable
     {
-        public static RenderCommand ForSprite(
-            Entity entity,
-            int layer,
-            Matrix4x4 transform,
-            Sprite sprite
-        )
+        public readonly Vector2 TextureSize;
+        public int LastUsedFrame;
+        public readonly Vector2[] UvMin;
+        public readonly Vector2[] UvMax;
+
+        public TileUvTable(Tileset tileset, Vector2 textureSize)
         {
-            var (uvMin, uvMax) = Sprite.ApplyFlip(
-                Vector2.Zero,
-                Vector2.One,
-                sprite.FlipX,
-                sprite.FlipY
-            );
-            return new(
-                entity,
-                layer,
-                RenderCommandKind.Sprite,
-                transform,
-                sprite.TexturePath,
-                uvMin,
-                uvMax,
-                sprite.Tint.ToVector4(),
-                default,
-                default,
-                default
-            );
+            TextureSize = textureSize;
+            UvMin = new Vector2[tileset.TileCount];
+            UvMax = new Vector2[tileset.TileCount];
+            for (var i = 0; i < UvMin.Length; i++)
+                (UvMin[i], UvMax[i]) = tileset.GetTileUv(i, textureSize);
         }
-
-        public static RenderCommand ForSpriteSheet(
-            Entity entity,
-            int layer,
-            Matrix4x4 transform,
-            string texturePath,
-            Vector2 uvMin,
-            Vector2 uvMax,
-            Vector4 color
-        ) =>
-            new(
-                entity,
-                layer,
-                RenderCommandKind.SpriteSheet,
-                transform,
-                texturePath,
-                uvMin,
-                uvMax,
-                color,
-                default,
-                default,
-                default
-            );
-
-        public static RenderCommand ForText(
-            Entity entity,
-            int layer,
-            Matrix4x4 transform,
-            Text text
-        ) =>
-            new(
-                entity,
-                layer,
-                RenderCommandKind.Text,
-                transform,
-                null,
-                Vector2.Zero,
-                Vector2.One,
-                Vector4.Zero,
-                text,
-                default,
-                default
-            );
-
-        public static RenderCommand ForTilemap(
-            Entity entity,
-            int layer,
-            Transform2D transform,
-            Tilemap tilemap
-        ) =>
-            new(
-                entity,
-                layer,
-                RenderCommandKind.Tilemap,
-                transform.TransformMatrix,
-                null,
-                Vector2.Zero,
-                Vector2.One,
-                Vector4.Zero,
-                default,
-                tilemap,
-                transform
-            );
     }
 }

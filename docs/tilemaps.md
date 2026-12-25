@@ -73,6 +73,25 @@ camera entity present), only the tiles intersecting the camera's visible span ar
 submitted each frame. Maps with a rotated `Transform2D` fall back to submitting every
 tile (conservative — never culls a visible tile).
 
+### Submission cost and the UV table
+
+A tile's UV rectangle (including the half-texel inset against the texture size) depends only on
+its index in the tileset, not on where it sits in a map. `UnifiedRenderSystem` therefore keeps
+one small UV table per distinct tileset — one entry per tile in the tileset, shared by every map
+that uses it — and a visible cell is a single table lookup. Editing a map (`SetTile`, or writing
+`Tiles` directly) needs no invalidation, and the per-frame cost depends only on the tiles that
+are visible, never on the size of the map. The table is rebuilt when the texture's size changes
+(async load in the browser, hot reload).
+
+A tile index outside the tileset (only possible by writing `Tiles` directly; `SetTile` validates)
+throws `ArgumentOutOfRangeException` when that cell is drawn.
+
+Visible tiles are submitted through
+`IRenderSurface.SubmitQuad(center, xAxis, yAxis, texturePath, uvMin, uvMax, color)`: the
+map transform's basis vectors are stepped across the grid, so no `Matrix4x4` is built or
+multiplied per tile. Surfaces that don't override it get a default that builds the
+equivalent matrix. Measure with `dotnet run --project Samples/Benchmarks -- tilemap`.
+
 ## Scenes and prefabs
 
 `Tilemap` is registered with `ComponentRegistry.RegisterEngineComponents()` under the
