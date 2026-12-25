@@ -1,0 +1,64 @@
+@using System.Net
+@inject HttpClient Http
+
+@if (_lesson is not null)
+{
+    <LessonPlayer Lesson="_lesson" />
+}
+else if (_errors.Count > 0)
+{
+    <main class="notice" role="alert">
+        <h1>The lesson could not be loaded</h1>
+        <ul>
+            @foreach (var error in _errors)
+            {
+                <li>@error</li>
+            }
+        </ul>
+        <p>Check your connection and reload the page.</p>
+    </main>
+}
+else
+{
+    <main class="notice"><p>Setting up the battlefield…</p></main>
+}
+
+@code {
+    private const string PackUrl = "packs/training/";
+
+    private Lesson? _lesson;
+    private IReadOnlyList<string> _errors = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            switch (await PackLoader.LoadAsync(ReadAsync))
+            {
+                case PackLoadResult.Loaded { Pack.Lessons: [var lesson, ..] }:
+                    _lesson = lesson;
+                    break;
+                case PackLoadResult.Loaded:
+                    _errors = ["The pack has no lessons."];
+                    break;
+                case PackLoadResult.Invalid invalid:
+                    _errors = [.. invalid.Errors.Select(error => error.ToString())];
+                    break;
+            }
+        }
+        catch (HttpRequestException exception)
+        {
+            _errors = [exception.Message];
+        }
+    }
+
+    private async Task<string?> ReadAsync(string path, CancellationToken cancellationToken)
+    {
+        using var response = await Http.GetAsync(PackUrl + path, cancellationToken);
+        if (response.StatusCode == HttpStatusCode.NotFound)
+            return null;
+
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadAsStringAsync(cancellationToken);
+    }
+}

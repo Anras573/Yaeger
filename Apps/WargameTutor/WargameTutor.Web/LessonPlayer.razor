@@ -1,0 +1,246 @@
+@using System.Globalization
+@using System.Runtime.InteropServices.JavaScript
+@using Yaeger.Browser
+@using Yaeger.Input
+@inject NavigationManager Nav
+@implements IDisposable
+
+<main class="lesson">
+    <header>
+        <p class="lesson-title">@Lesson.Title</p>
+        <h1>@View.SceneTitle</h1>
+    </header>
+
+    <section class="board" aria-label="Battlefield">
+        @if (_boardError is null)
+        {
+            <canvas
+                id="@CanvasId"
+                class="@(_hoveredUnitId is null ? null : "selectable")"
+                style="aspect-ratio: @BoardRatio"
+                role="img"
+                aria-label="The battlefield from above. The units are listed below it.">
+            </canvas>
+            <p class="scale">Each square is @BoardRenderer.GridInches inches wide.</p>
+        }
+        else
+        {
+            <p class="board-error" role="alert">
+                The battlefield cannot be drawn in this browser, but you can still play using the units
+                below. (@_boardError)
+            </p>
+        }
+    </section>
+
+    <section class="panel" aria-label="Lesson">
+        <ol class="stages" aria-label="Stages of an attack">
+            @foreach (var stage in Enum.GetValues<AttackStage>())
+            {
+                <li aria-current="@(View.Stage == stage ? "step" : null)">@stage</li>
+            }
+        </ol>
+
+        <div class="message" tabindex="-1" @ref="_message">
+            @if (View.Prompt == LessonPrompt.Finished)
+            {
+                <h2>Lesson complete</h2>
+                <ul class="results">
+                    @foreach (var (scene, mistakes) in Lesson.Scenes.Zip(_session.MistakesByScene))
+                    {
+                        <li>@scene.Title: @DescribeMistakes(mistakes)</li>
+                    }
+                </ul>
+            }
+            else
+            {
+                <p>@View.Text</p>
+            }
+
+            @if (DiceRow.From(View.Roll) is { } row)
+            {
+                <figure class="dice">
+                    <ul>
+                        @foreach (var die in row.Dice)
+                        {
+                            <li class="@(die.CarriesOn ? "die" : "die out")">
+                                @die.Value<span class="visually-hidden">
+                                    @(die.CarriesOn ? "carries on" : "is out")
+                                </span>
+                            </li>
+                        }
+                    </ul>
+                    <figcaption>@row.Caption</figcaption>
+                </figure>
+            }
+        </div>
+
+        <div aria-live="polite">
+            @if (View.Feedback is { } feedback)
+            {
+                <p class="@(feedback.IsCorrect ? "feedback correct" : "feedback wrong")">
+                    @feedback.Text
+                </p>
+            }
+        </div>
+
+        <div class="controls">
+            @switch (View.Prompt)
+            {
+                case LessonPrompt.ChooseTarget:
+                    <p class="instruction">Select a unit on the battlefield or in the list.</p>
+                    break;
+                case LessonPrompt.Predict:
+                    @for (var needed = 2; needed <= 6; needed++)
+                    {
+                        var answer = needed;
+                        <button type="button" @onclick="() => Act(() => _session.Predict(answer))">
+                            @answer+
+                        </button>
+                    }
+                    @if (View.Stage == AttackStage.Save)
+                    {
+                        <button type="button" @onclick="() => Act(() => _session.Predict(null))">
+                            Impossible
+                        </button>
+                    }
+                    break;
+                case LessonPrompt.Finished:
+                    <button type="button" class="primary" @onclick="() => Act(Restart)">
+                        Play again
+                    </button>
+                    break;
+                default:
+                    <button type="button" class="primary" @onclick="() => Act(_session.Continue)">
+                        @(View.RollsNext ? "Roll the dice" : "Continue")
+                    </button>
+                    break;
+            }
+        </div>
+    </section>
+
+    <section class="units" aria-label="Units">
+        @foreach (var placement in _session.Placements)
+        {
+            <UnitCard
+                @key="(View.SceneTitle, placement.Id)"
+                Placement="placement"
+                ModelsLeft="View.State.GetUnit(placement.Id).Models.Length"
+                IsTarget="placement.Id == View.TargetId"
+                CanSelect="View.Prompt == LessonPrompt.ChooseTarget && placement.Side == Side.Opponent"
+                OnSelect="() => Act(() => _session.ChooseTarget(placement.Id))" />
+        }
+    </section>
+</main>
+
+@code {
+    private const string CanvasId = "board";
+
+    private readonly BrowserInputState _input = new();
+    private LessonSession _session = null!;
+    private BrowserRenderSurface? _surface;
+    private BoardRenderer? _renderer;
+    private ElementReference _message;
+    private string? _hoveredUnitId;
+    private string? _boardError;
+    private bool _focusMessage;
+    private bool _disposed;
+
+    [Parameter, EditorRequired]
+    public required Lesson Lesson { get; set; }
+
+    private LessonView View => _session.View;
+
+    private string BoardRatio =>
+        string.Create(CultureInfo.InvariantCulture, $"{Lesson.Board.X} / {Lesson.Board.Y}");
+
+    protected override void OnInitialized() => Restart();
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // The button that was just used may be gone, so keyboard users continue from the new text.
+        if (_focusMessage)
+        {
+            _focusMessage = false;
+            await _message.FocusAsync(preventScroll: true);
+        }
+
+        if (firstRender)
+            await StartBoardAsync();
+    }
+
+    private async Task StartBoardAsync()
+    {
+        try
+        {
+            await YaegerBrowser.InitializeAsync(Nav.BaseUri);
+            if (_disposed)
+                return;
+
+            _surface = new BrowserRenderSurface(CanvasId);
+            _surface.Initialize();
+            await _surface.PreloadAsync(BoardRenderer.TexturePaths);
+            if (_disposed)
+                return;
+
+            _renderer = new BoardRenderer(_surface, new BrowserTextRenderSurface(_surface));
+            YaegerBrowser.StartGameLoop(Tick);
+        }
+        catch (Exception exception) when (exception is JSException or AggregateException)
+        {
+            // The lesson is playable from the unit list alone, so a missing WebGL is not fatal.
+            _boardError = exception.Message;
+            StateHasChanged();
+        }
+    }
+
+    private void Tick(double timestampMs)
+    {
+        var size = _surface!.Size;
+        // A quick tap can be over before this frame, and a lifted finger is no longer inside.
+        var isPressed = _input.WasMouseButtonPressed(MouseButton.Left);
+        var hovered =
+            View.Prompt == LessonPrompt.ChooseTarget && (_input.IsMouseInside || isPressed)
+                ? BoardGeometry.FindUnit(
+                    View.State,
+                    BoardGeometry.ToBoard(_input.MousePositionNdc, Lesson.Board, size)
+                )
+                : null;
+
+        var hoverChanged = hovered != _hoveredUnitId;
+        _hoveredUnitId = hovered;
+        if (hovered is not null && isPressed)
+            Act(() => _session.ChooseTarget(hovered));
+        else if (hoverChanged)
+            _ = InvokeAsync(StateHasChanged);
+
+        _renderer!.Draw(Lesson.Board, _session.Placements, View, hovered);
+    }
+
+    private void Act(Action action)
+    {
+        action();
+        _focusMessage = true;
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private void Restart() =>
+        _session = new LessonSession(Lesson, new RandomDice(Random.Shared.Next()));
+
+    private static string DescribeMistakes(int count) =>
+        count switch
+        {
+            0 => "no mistakes",
+            1 => "1 mistake",
+            _ => $"{count} mistakes",
+        };
+
+    public void Dispose()
+    {
+        _disposed = true;
+        if (_surface is null)
+            return;
+
+        YaegerBrowser.StopGameLoop();
+        _surface.Dispose();
+    }
+}

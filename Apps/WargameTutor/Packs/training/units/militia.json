@@ -1,0 +1,29 @@
+{
+  "formatVersion": 1,
+  "id": "militia",
+  "name": "Colony Militia",
+  "keywords": ["infantry"],
+  "models": [
+    {
+      "count": 5,
+      "baseMm": 32,
+      "toughness": 3,
+      "save": 5,
+      "invulnerable": null,
+      "wounds": 1,
+      "weapons": ["rifle"]
+    }
+  ],
+  "weapons": [
+    {
+      "id": "rifle",
+      "name": "Service rifle",
+      "rangeInches": 24,
+      "attacks": 2,
+      "skill": 4,
+      "strength": 4,
+      "ap": 0,
+      "damage": 1
+    }
+  ]
+}
