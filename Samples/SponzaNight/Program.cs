@@ -140,57 +140,69 @@ using var pointShadowMapRenderer = new PointShadowMapRenderer(
 
 const string particleTexture = "Assets/particle.png";
 
-void AddBrazier(string tag, Vector3 basePosition, float flickerSeed)
+void AddBrazier(string tag, Vector3 basePosition, float flickerSeed, bool skipBrazier = false)
 {
-    // Pedestal: a slightly tapered cylinder standing on the floor.
-    var pedestalMesh = MeshFactory.CreateCylinder(
-        $"{tag}_pedestal",
-        0.22f,
-        0.14f,
-        1f,
-        segments: 16
-    );
-    var pedestal = world.CreateEntity($"{tag}_pedestal");
-    world.AddComponent(pedestal, meshRegistry.Register(pedestalMesh));
-    world.AddComponent(
-        pedestal,
-        new Transform3D(basePosition + new Vector3(0f, 0.5f, 0f), Quaternion.Identity, Vector3.One)
-    );
-    world.AddComponent(
-        pedestal,
-        new Material3D
-        {
-            DiffuseTexturePath = string.Empty,
-            Ambient = new Color(30, 28, 26),
-            Diffuse = new Color(70, 65, 58),
-            Specular = new Color(90, 85, 80),
-            Shininess = 32f,
-        }
-    );
-    world.AddComponent(pedestal, pedestalMesh.ToAabb());
+    if (!skipBrazier)
+    {
+        // Pedestal: a slightly tapered cylinder standing on the floor.
+        var pedestalMesh = MeshFactory.CreateCylinder(
+            $"{tag}_pedestal",
+            0.22f,
+            0.14f,
+            1f,
+            segments: 16
+        );
+        var pedestal = world.CreateEntity($"{tag}_pedestal");
+        world.AddComponent(pedestal, meshRegistry.Register(pedestalMesh));
+        world.AddComponent(
+            pedestal,
+            new Transform3D(
+                basePosition + new Vector3(0f, 0.5f, 0f),
+                Quaternion.Identity,
+                Vector3.One
+            )
+        );
+        world.AddComponent(
+            pedestal,
+            new Material3D
+            {
+                DiffuseTexturePath = string.Empty,
+                Ambient = new Color(30, 28, 26),
+                Diffuse = new Color(70, 65, 58),
+                Specular = new Color(90, 85, 80),
+                Shininess = 32f,
+            }
+        );
+        world.AddComponent(pedestal, pedestalMesh.ToAabb());
 
-    // Bowl: a wide, shallow, upward-flaring cylinder sitting on top of the pedestal.
-    var bowlMesh = MeshFactory.CreateCylinder($"{tag}_bowl", 0.3f, 0.45f, 0.32f, segments: 20);
-    var bowlPosition = new Vector3(basePosition.X, basePosition.Y + 1f + 0.16f, basePosition.Z);
-    var bowl = world.CreateEntity($"{tag}_bowl");
-    world.AddComponent(bowl, meshRegistry.Register(bowlMesh));
-    world.AddComponent(bowl, new Transform3D(bowlPosition, Quaternion.Identity, Vector3.One));
-    world.AddComponent(
-        bowl,
-        new Material3D
-        {
-            DiffuseTexturePath = string.Empty,
-            Ambient = new Color(35, 30, 22),
-            Diffuse = new Color(80, 68, 45),
-            Specular = new Color(110, 100, 80),
-            Shininess = 48f,
-        }
-    );
-    world.AddComponent(bowl, bowlMesh.ToAabb());
+        // Bowl: a wide, shallow, upward-flaring cylinder sitting on top of the pedestal.
+        var bowlMesh = MeshFactory.CreateCylinder($"{tag}_bowl", 0.3f, 0.45f, 0.32f, segments: 20);
+        var bowlPosition = new Vector3(basePosition.X, basePosition.Y + 1f + 0.16f, basePosition.Z);
+        var bowl = world.CreateEntity($"{tag}_bowl");
+        world.AddComponent(bowl, meshRegistry.Register(bowlMesh));
+        world.AddComponent(bowl, new Transform3D(bowlPosition, Quaternion.Identity, Vector3.One));
+        world.AddComponent(
+            bowl,
+            new Material3D
+            {
+                DiffuseTexturePath = string.Empty,
+                Ambient = new Color(35, 30, 22),
+                Diffuse = new Color(80, 68, 45),
+                Specular = new Color(110, 100, 80),
+                Shininess = 48f,
+            }
+        );
+        world.AddComponent(bowl, bowlMesh.ToAabb());
+    }
 
     // Flame: emits from a disc filling the bowl rather than a jet from a point, rises with buoyancy,
     // and breaks up via turbulence instead of climbing in a straight line.
-    var flamePosition = new Vector3(basePosition.X, basePosition.Y + 1f + 0.32f, basePosition.Z);
+    var flamePosition = skipBrazier
+        ? basePosition
+        : basePosition with
+        {
+            Y = basePosition.Y + 1f + 0.32f,
+        };
     var flame = world.CreateEntity($"{tag}_flame");
     world.AddComponent(flame, new Transform3D(flamePosition, Quaternion.Identity, Vector3.One));
     world.AddComponent(
@@ -252,7 +264,7 @@ void AddBrazier(string tag, Vector3 basePosition, float flickerSeed)
 AddBrazier("brazier_nw", new Vector3(-6f, 0f, -3.5f), flickerSeed: 0f);
 AddBrazier("brazier_ne", new Vector3(6f, 0f, -3.5f), flickerSeed: 1f);
 AddBrazier("brazier_sw", new Vector3(-6f, 0f, 3.5f), flickerSeed: 2f);
-AddBrazier("brazier_se", new Vector3(6f, 0f, 3.5f), flickerSeed: 3f);
+AddBrazier("brazier_se", new Vector3(3.883f, 0.988f, 1.115f), flickerSeed: 3f, true);
 
 var particleSystem3D = new ParticleSystem3D(world);
 var lightFlickerSystem = new LightFlickerSystem(world);
