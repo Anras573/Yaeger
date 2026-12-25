@@ -5,8 +5,6 @@ namespace WargameTutor.Rules;
 /// <summary>Distances on the battlefield, in inches, between the closest edges of round bases.</summary>
 public static class Measurement
 {
-    private const float MmPerInch = 25.4f;
-
     // Absorbs float rounding, so a model placed exactly at maximum range counts as in range.
     private const float Tolerance = 0.001f;
 
@@ -17,7 +15,7 @@ public static class Measurement
         ModelProfile profileB
     )
     {
-        var radii = (profileA.BaseMm + profileB.BaseMm) / 2f / MmPerInch;
+        var radii = profileA.BaseRadiusInches + profileB.BaseRadiusInches;
         return MathF.Max(0f, Vector2.Distance(positionA, positionB) - radii);
     }
 

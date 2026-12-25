@@ -1,9 +1,9 @@
 # Wargame Tutor
 
 Status: the shooting rules engine (`WargameTutor.Rules`), the pack loader (`WargameTutor.Content`), the
-lesson runner (`WargameTutor.Lessons`) and the first pack with lesson one (`Packs/training`) are
-implemented under `Apps/WargameTutor`, with tests under `tests/`. The web client is still design. Working
-title.
+lesson runner (`WargameTutor.Lessons`), the web client (`WargameTutor.Web`) and the first pack with lesson
+one (`Packs/training`) are implemented under `Apps/WargameTutor`, with tests under `tests/`. Lesson one has
+not yet been tried with a newcomer, and opening local packs in the web client is not built. Working title.
 
 ## Problem
 
@@ -167,7 +167,8 @@ the random retry, so the learner sees each number change.
 
 The player has five infantry facing small enemy squads, seen from above.
 
-1. **Pick a target.** Range is drawn on the board, with one enemy in range and one out of range.
+1. **Pick a target.** Range is drawn on the board, with one enemy in range and one out of range. On the
+   unaided attack it is drawn only after an answer, because it gives the answer away.
 2. **Predict, then roll.** Before each roll the player answers "what do you need?", then sees why.
 3. **Follow the dice.** Each stage shows which dice carried on, through to models being removed.
 4. **Try again unaided** against a tougher target.
@@ -198,7 +199,8 @@ own repository so that Yaeger stays a general engine.
   invulnerable saves, save order, allocation and wasted damage.
 - **Determinism:** the same seed and actions always give the same result.
 - **Content:** every public pack loads, and every lesson can be played to the end automatically.
-- **Browser:** one Playwright run through lesson one.
+- **Browser:** one Playwright run through lesson one, with a mouse and by touch, plus a broken pack and a
+  browser without WebGL. It is run by hand for now, not in CI.
 - **Teaching:** a session with someone new to the game, judged against the success criterion.
 
 ## Out of Scope

@@ -20,6 +20,7 @@ public sealed class LessonSession
     private int _stepIndex;
     private GameState _state;
     private LessonAttack? _attack;
+    private string? _targetId;
     private AttackStage? _revealed;
     private LessonFeedback? _feedback;
     private bool _answered;
@@ -43,6 +44,9 @@ public sealed class LessonSession
 
     /// <summary>Wrong answers in each scene, including ones corrected after a hint.</summary>
     public ImmutableArray<int> MistakesByScene => [.. _mistakes];
+
+    /// <summary>The units of the current scene, as they were set up.</summary>
+    public ImmutableArray<Placement> Placements => Scene.Placements;
 
     private LessonScene Scene => _lesson.Scenes[_sceneIndex];
 
@@ -81,6 +85,7 @@ public sealed class LessonSession
             case null:
                 IDice dice = Scene.Dice is { } script ? new ScriptedDice(script) : _randomDice;
                 _attack = LessonAttack.Resolve(Scene, choice, unitId, _state, dice);
+                _targetId = unitId;
                 Answer(true, choice.Correct.Format(_attack.GetValues(null)));
                 break;
             case IllegalAction.OutOfRange reason:
@@ -175,12 +180,18 @@ public sealed class LessonSession
         _sceneIndex++;
         _stepIndex = 0;
         _attack = null;
+        _targetId = null;
         _revealed = null;
         _state = Scene.CreateState();
     }
 
     private LessonView CreateView()
     {
+        var choice = Scene.Steps.OfType<LessonStep.ChooseTarget>().Single();
+        var weapon = Scene
+            .GetPlacement(choice.ShooterId)
+            .Unit.Weapons.First(weapon => weapon.Profile.Id == choice.WeaponId)
+            .Profile;
         if (_finished)
             return new LessonView(
                 Scene.Title,
@@ -190,6 +201,10 @@ public sealed class LessonSession
                 _state,
                 null,
                 null,
+                choice.ShooterId,
+                weapon,
+                _targetId,
+                false,
                 false
             );
 
@@ -205,7 +220,9 @@ public sealed class LessonSession
             prompt == LessonPrompt.Continue
             && !attackEnds
             && _stepIndex + 1 < Scene.Steps.Length
-            && Scene.Steps[_stepIndex + 1] is LessonStep.Roll;
+            && Scene.Steps[_stepIndex + 1] is LessonStep.Roll { Stage: not AttackStage.Damage };
+
+        var hasHints = Scene.Steps.OfType<LessonStep.Predict>().Any(step => step.Hint is not null);
 
         return new LessonView(
             Scene.Title,
@@ -214,7 +231,11 @@ public sealed class LessonSession
             _feedback,
             _state,
             roll is null ? null : _attack!.GetStep(roll.Stage),
-            (Step as LessonStep.Predict)?.Stage,
+            roll?.Stage ?? (Step as LessonStep.Predict)?.Stage,
+            choice.ShooterId,
+            weapon,
+            _targetId,
+            Step is LessonStep.ChooseTarget && (hasHints || _feedback is not null),
             rollsNext
         );
     }

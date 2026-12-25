@@ -1,0 +1,62 @@
+<article class="@CssClass">
+    <h2>@Placement.Unit.Name</h2>
+    <p class="status">
+        @(IsPlayer ? "Your squad" : "Enemy"), @ModelsLeft of @Placement.Unit.ModelCount models left
+        @if (IsTarget)
+        {
+            <strong class="badge">Target</strong>
+        }
+    </p>
+
+    <dl>
+        <div><dt>Toughness</dt><dd>@Placement.Unit.Profile.Toughness</dd></div>
+        <div><dt>Save</dt><dd>@Placement.Unit.Profile.Save+</dd></div>
+        @if (Placement.Unit.Profile.Invulnerable is { } invulnerable)
+        {
+            <div><dt>Invulnerable</dt><dd>@invulnerable+</dd></div>
+        }
+        <div><dt>Wounds</dt><dd>@Placement.Unit.Profile.Wounds</dd></div>
+    </dl>
+
+    @if (IsPlayer)
+    {
+        @foreach (var weapon in Placement.Unit.Weapons)
+        {
+            <h3>@weapon.Name</h3>
+            <dl>
+                <div><dt>Range</dt><dd>@(weapon.Profile.RangeInches)"</dd></div>
+                <div><dt>Shots</dt><dd>@weapon.Profile.Attacks</dd></div>
+                <div><dt>Skill</dt><dd>@weapon.Profile.Skill+</dd></div>
+                <div><dt>Strength</dt><dd>@weapon.Profile.Strength</dd></div>
+                <div><dt>Armour penetration</dt><dd>@weapon.Profile.ArmourPenetration</dd></div>
+                <div><dt>Damage</dt><dd>@weapon.Profile.Damage</dd></div>
+            </dl>
+        }
+    }
+
+    @if (CanSelect)
+    {
+        <button type="button" @onclick="OnSelect">Shoot the @Placement.Unit.Name</button>
+    }
+</article>
+
+@code {
+    [Parameter, EditorRequired]
+    public required Placement Placement { get; set; }
+
+    [Parameter]
+    public int ModelsLeft { get; set; }
+
+    [Parameter]
+    public bool IsTarget { get; set; }
+
+    [Parameter]
+    public bool CanSelect { get; set; }
+
+    [Parameter]
+    public EventCallback OnSelect { get; set; }
+
+    private bool IsPlayer => Placement.Side == Side.Player;
+
+    private string CssClass => IsPlayer ? "unit player" : "unit opponent";
+}

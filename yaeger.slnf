@@ -12,6 +12,8 @@
       "tests\\WargameTutor.Content.Tests\\WargameTutor.Content.Tests.csproj",
       "Apps\\WargameTutor\\WargameTutor.Lessons\\WargameTutor.Lessons.csproj",
       "tests\\WargameTutor.Lessons.Tests\\WargameTutor.Lessons.Tests.csproj",
+      "Apps\\WargameTutor\\WargameTutor.Web\\WargameTutor.Web.csproj",
+      "tests\\WargameTutor.Web.Tests\\WargameTutor.Web.Tests.csproj",
       "Samples\\Pong\\Pong.csproj",
       "Samples\\Benchmarks\\Benchmarks.csproj",
       "Samples\\FeatureGallery\\FeatureGallery.csproj",

@@ -134,6 +134,30 @@ public class LessonSessionTests
     }
 
     [Fact]
+    public async Task RollsNext_ShouldBeFalse_BeforeDamage()
+    {
+        // Damage is applied, not rolled.
+        var saves = Play(await StartAsync()).First(view => view.Roll is AttackStep.SaveRoll);
+
+        Assert.False(saves.RollsNext);
+    }
+
+    [Fact]
+    public async Task ShowRange_ShouldWaitForAnAnswer_WhenSceneHasNoHints()
+    {
+        var views = Play(await StartAsync()).ToList();
+
+        var questions = views.Where(view =>
+            view is { Prompt: LessonPrompt.ChooseTarget, Feedback: null }
+        );
+        var answers = views.Where(view =>
+            view is { Prompt: LessonPrompt.Continue, Feedback: not null, Stage: null }
+        );
+        Assert.Equal([true, false], questions.Select(view => view.ShowRange));
+        Assert.Equal([true, true], answers.Select(view => view.ShowRange));
+    }
+
+    [Fact]
     public async Task UnaidedScene_ShouldNotGiveHints()
     {
         var session = await StartAsync();
@@ -186,7 +210,7 @@ public class LessonSessionTests
                 break;
             case LessonPrompt.Predict:
                 session.Predict(
-                    session.View.PredictStage switch
+                    session.View.Stage switch
                     {
                         AttackStage.Hit => 4,
                         AttackStage.Wound => guided ? 3 : 5,

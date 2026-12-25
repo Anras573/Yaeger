@@ -30,6 +30,8 @@ public sealed record ModelProfile
 
     /// <summary>Diameter of the round base in millimetres.</summary>
     public float BaseMm { get; }
+
+    public float BaseRadiusInches => BaseMm / 2f / 25.4f;
 }
 
 /// <summary>A ranged weapon.</summary>
