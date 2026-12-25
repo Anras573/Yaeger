@@ -1,0 +1,6 @@
+{
+  "formatVersion": 1,
+  "id": "training",
+  "name": "Training Grounds",
+  "units": ["units/militia.json", "units/raiders.json", "units/shellbacks.json"]
+}

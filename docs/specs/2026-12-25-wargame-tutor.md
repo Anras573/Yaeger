@@ -1,7 +1,8 @@
 # Wargame Tutor
 
-Status: the shooting rules engine is implemented in `Apps/WargameTutor/WargameTutor.Rules`, with tests in
-`tests/WargameTutor.Rules.Tests`. Everything else is still design. Working title.
+Status: the shooting rules engine (`WargameTutor.Rules`), the unit pack loader (`WargameTutor.Content`) and
+the first pack (`Packs/training`) are implemented under `Apps/WargameTutor`, with tests under `tests/`.
+Lessons and the web client are still design. Working title.
 
 ## Problem
 
@@ -117,17 +118,35 @@ A pack is a folder holding a manifest, unit files and lesson files. Unit example
     "weapons": ["rifle"]
   }],
   "weapons": [{
-    "id": "rifle", "rangeInches": 24, "attacks": 2,
+    "id": "rifle", "name": "Service rifle", "rangeInches": 24, "attacks": 2,
     "skill": 4, "strength": 4, "ap": 0, "damage": 1
   }]
 }
 ```
+
+The manifest is `pack.json`: `formatVersion`, `id`, `name`, and `units`, a list of unit file paths inside
+the pack. Version 1 allows exactly one entry in `models`. Unknown and duplicate fields are errors, so
+typos are caught.
+
+The loader takes a function that reads a file by relative path, because the browser has to fetch files.
+Local packs belong in `Apps/WargameTutor/LocalPacks/`, which git ignores.
 
 Lesson files hold the board setup, scripted dice, and an ordered list of steps: `explain`, `choose`,
 `predict` or `roll`.
 
 `Rules` returns explanations as data (for example `WoundRoll`, needed 3, strength 4, toughness 3), not
 sentences. Lesson wording can then change without touching the rules.
+
+### Training pack
+
+| Unit | Role | Shot at by the militia rifle |
+|---|---|---|
+| Colony Militia | The player's squad: 5 models, 2 attacks each, hitting on 4+ | - |
+| Dust Raiders | Easy target: toughness 3, save 6+, 1 wound | Wounds on 3+ |
+| Shellback Guard | Tougher target: toughness 5, save 4+, 2 wounds | Wounds on 5+ |
+
+The tougher target is deliberately not extreme. All stages of the attack should usually still happen on
+the random retry, so the learner sees each number change.
 
 ### Lesson one: your first shooting attack
 

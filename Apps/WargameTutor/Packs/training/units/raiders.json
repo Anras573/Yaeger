@@ -1,0 +1,29 @@
+{
+  "formatVersion": 1,
+  "id": "raiders",
+  "name": "Dust Raiders",
+  "keywords": ["infantry"],
+  "models": [
+    {
+      "count": 5,
+      "baseMm": 28,
+      "toughness": 3,
+      "save": 6,
+      "invulnerable": null,
+      "wounds": 1,
+      "weapons": ["sidearm"]
+    }
+  ],
+  "weapons": [
+    {
+      "id": "sidearm",
+      "name": "Battered sidearm",
+      "rangeInches": 12,
+      "attacks": 1,
+      "skill": 5,
+      "strength": 3,
+      "ap": 0,
+      "damage": 1
+    }
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "formatVersion": 1,
+  "id": "shellbacks",
+  "name": "Shellback Guard",
+  "keywords": ["infantry"],
+  "models": [
+    {
+      "count": 3,
+      "baseMm": 40,
+      "toughness": 5,
+      "save": 4,
+      "invulnerable": null,
+      "wounds": 2,
+      "weapons": ["scattergun"]
+    }
+  ],
+  "weapons": [
+    {
+      "id": "scattergun",
+      "name": "Heavy scattergun",
+      "rangeInches": 18,
+      "attacks": 2,
+      "skill": 4,
+      "strength": 5,
+      "ap": -1,
+      "damage": 1
+    }
+  ]
+}

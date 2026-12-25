@@ -8,6 +8,8 @@
       "tests\\Yaeger.Tests\\Yaeger.Tests.csproj",
       "Apps\\WargameTutor\\WargameTutor.Rules\\WargameTutor.Rules.csproj",
       "tests\\WargameTutor.Rules.Tests\\WargameTutor.Rules.Tests.csproj",
+      "Apps\\WargameTutor\\WargameTutor.Content\\WargameTutor.Content.csproj",
+      "tests\\WargameTutor.Content.Tests\\WargameTutor.Content.Tests.csproj",
       "Samples\\Pong\\Pong.csproj",
       "Samples\\Benchmarks\\Benchmarks.csproj",
       "Samples\\FeatureGallery\\FeatureGallery.csproj",
