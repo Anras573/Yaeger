@@ -204,8 +204,9 @@ own repository so that Yaeger stays a general engine.
 
 ### Hosting
 
-GitHub Pages, in the `wargame-tutor` folder of the docs site. The page uses relative addresses, so it does not
-depend on the domain or folder.
+Not published. Lesson one is tried with a newcomer from a local copy first, and the Games Workshop guidelines
+have to be settled before any public release (see the content policy). The page uses relative addresses, so it can
+later be hosted in any folder, such as one on the docs site.
 - **Teaching:** a session with someone new to the game, judged against the success criterion.
 
 ## Out of Scope
