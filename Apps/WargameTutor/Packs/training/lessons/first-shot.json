@@ -1,0 +1,185 @@
+{
+  "formatVersion": 1,
+  "id": "first-shot",
+  "title": "Your first shooting attack",
+  "board": [44, 30],
+  "scenes": [
+    {
+      "title": "Guided attack",
+      "units": [
+        {
+          "id": "squad",
+          "unit": "militia",
+          "side": "player",
+          "positions": [[4, 11], [4, 13], [4, 15], [4, 17], [4, 19]]
+        },
+        {
+          "id": "raiders",
+          "unit": "raiders",
+          "side": "opponent",
+          "positions": [[20, 11], [20, 13], [20, 15], [20, 17], [20, 19]]
+        },
+        {
+          "id": "shellbacks",
+          "unit": "shellbacks",
+          "side": "opponent",
+          "positions": [[40, 12], [40, 15], [40, 18]]
+        }
+      ],
+      "dice": [4, 2, 6, 1, 5, 3, 4, 1, 5, 2, 3, 1, 5, 6, 2, 2, 6, 4],
+      "steps": [
+        {
+          "type": "explain",
+          "text": "This is a battlefield seen from above. Your squad is on the left, and two enemy units are on the right. Distances are in inches, as if you were measuring on a real table."
+        },
+        {
+          "type": "choose",
+          "shooter": "squad",
+          "weapon": "rifle",
+          "text": "Your squad's rifles reach {range} inches. Which enemy unit can they shoot?",
+          "outOfRange": "Too far. The {target} are {distance} inches away, and your rifles reach {range}. Measure between the closest edges of the two bases.",
+          "friendly": "Those are your own troops. Pick an enemy unit.",
+          "correct": "Yes, the {target} are in range. You have {models} models firing {attacksPerModel} shots each, so you roll {attacks} dice together."
+        },
+        {
+          "type": "predict",
+          "stage": "hit",
+          "text": "First: do the shots hit? This depends on who is shooting, not on the target. Your rifle's profile says Skill {skill}. What is the lowest roll that hits?",
+          "hint": "A plus sign means \"this number or higher\". Look at the number next to Skill.",
+          "correct": "Yes. Skill {skill} means every die showing that number or higher is a hit.",
+          "incorrect": "It is {skill}. Every die showing that number or higher is a hit."
+        },
+        {
+          "type": "roll",
+          "stage": "hit",
+          "text": "{hits:shot|shots} hit and {misses:shot|shots} missed. The misses are out. Only the hits carry on."
+        },
+        {
+          "type": "predict",
+          "stage": "wound",
+          "text": "Second: do the hits do any harm? Compare your weapon's strength with the target's toughness. If they are equal, you need 4+. More strength makes it easier, and less makes it harder. You have strength {strength} against toughness {toughness}. What do you need?",
+          "hint": "Strength {strength} is higher than toughness {toughness}, so this is one step easier than 4+.",
+          "correct": "Yes, {neededToWound}. The full scale: double the toughness or more needs 2+, higher needs 3+, equal needs 4+, lower needs 5+, and half or less needs 6+.",
+          "incorrect": "It is {neededToWound}. The full scale: double the toughness or more needs 2+, higher needs 3+, equal needs 4+, lower needs 5+, and half or less needs 6+."
+        },
+        {
+          "type": "roll",
+          "stage": "wound",
+          "text": "{wounds:hit|hits} got through. The others did no harm, so they are out too."
+        },
+        {
+          "type": "predict",
+          "stage": "save",
+          "text": "Third: does their armour stop it? Now the enemy rolls, one die for each hit that got through. The {target} have a save of {save}, and your rifles have nothing that weakens armour. What does the enemy need?",
+          "hint": "Nothing changes their save this time, so use the number on their profile.",
+          "correct": "Yes, {neededToSave}. That is poor armour, so most of your shots should get past it.",
+          "incorrect": "It is {neededToSave}. That is poor armour, so most of your shots should get past it."
+        },
+        {
+          "type": "roll",
+          "stage": "save",
+          "text": "Armour stopped {saved:shot|shots}. The other {unsaved} got past it."
+        },
+        {
+          "type": "roll",
+          "stage": "damage",
+          "text": "Last: damage. Each shot that gets past armour takes away {damage:wound|wounds}, and each of these models has only {woundsEach}. You destroyed {destroyed:model|models}, leaving {remaining}."
+        },
+        {
+          "type": "explain",
+          "text": "That is a complete attack: hit, wound, save, damage. Some dice drop out at every stage, which is how {attacks} shots became {destroyed:casualty|casualties}."
+        }
+      ]
+    },
+    {
+      "title": "On your own",
+      "units": [
+        {
+          "id": "squad",
+          "unit": "militia",
+          "side": "player",
+          "positions": [[4, 11], [4, 13], [4, 15], [4, 17], [4, 19]]
+        },
+        {
+          "id": "shellbacks",
+          "unit": "shellbacks",
+          "side": "opponent",
+          "positions": [[20, 12], [20, 15], [20, 18]]
+        },
+        {
+          "id": "raiders",
+          "unit": "raiders",
+          "side": "opponent",
+          "positions": [[40, 11], [40, 13], [40, 15], [40, 17], [40, 19]]
+        }
+      ],
+      "steps": [
+        {
+          "type": "explain",
+          "text": "Your turn, with no hints and random dice. The enemy units have moved. Look at the profiles before you answer."
+        },
+        {
+          "type": "choose",
+          "shooter": "squad",
+          "weapon": "rifle",
+          "text": "Which enemy unit can your squad shoot?",
+          "outOfRange": "Too far. The {target} are {distance} inches away, and your rifles reach {range}.",
+          "friendly": "Those are your own troops. Pick an enemy unit.",
+          "correct": "Yes, the {target} are in range. You roll {attacks} dice."
+        },
+        {
+          "type": "predict",
+          "stage": "hit",
+          "text": "What does your squad need to hit?",
+          "correct": "Yes, {skill}. It is the same as before, because it is the same squad shooting.",
+          "incorrect": "It is {skill}, the same as before. The target makes no difference to this roll."
+        },
+        {
+          "type": "roll",
+          "stage": "hit",
+          "text": "{hits:shot|shots} hit.",
+          "none": "Every shot missed, so the attack ends here. That is very bad luck!"
+        },
+        {
+          "type": "predict",
+          "stage": "wound",
+          "text": "What do you need to wound?",
+          "correct": "Yes, {neededToWound}. Strength {strength} is lower than toughness {toughness}, but more than half of it.",
+          "incorrect": "It is {neededToWound}. Strength {strength} is lower than toughness {toughness}, but more than half of it."
+        },
+        {
+          "type": "roll",
+          "stage": "wound",
+          "text": "Hits that got through: {wounds} of {hits}.",
+          "none": "None of your hits got through, so the attack ends here. That can easily happen against a tough target."
+        },
+        {
+          "type": "predict",
+          "stage": "save",
+          "text": "What does the enemy need to save?",
+          "correct": "Yes, {neededToSave}. Their armour is better, and your rifles do nothing to weaken it.",
+          "incorrect": "It is {neededToSave}. That is the save on their profile, and your rifles do nothing to weaken it."
+        },
+        {
+          "type": "roll",
+          "stage": "save",
+          "text": "Armour stopped {saved:shot|shots}. Shots that got past it: {unsaved}.",
+          "none": "Their armour stopped everything, so the attack ends here and nobody is hurt."
+        },
+        {
+          "type": "roll",
+          "stage": "damage",
+          "text": "Wounds lost: {woundsLost}. Models destroyed: {destroyed}. These models have {woundsEach:wound|wounds} each, so one can be hurt and still keep fighting."
+        },
+        {
+          "type": "explain",
+          "text": "Before you continue, answer this out loud: why were the {target} harder to hurt than the first unit you shot at?"
+        },
+        {
+          "type": "explain",
+          "text": "Your squad hit just as easily both times. The target made the difference. The {target} are tougher, so you needed {neededToWound} to wound instead of 3+. Their armour saves on {neededToSave} instead of 6+. And each model takes {woundsEach} wounds to destroy instead of 1."
+        }
+      ]
+    }
+  ]
+}

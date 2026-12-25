@@ -4,8 +4,13 @@ using WargameTutor.Rules;
 
 namespace WargameTutor.Content;
 
-/// <summary>A validated set of units.</summary>
-public sealed record Pack(string Id, string Name, ImmutableArray<UnitDefinition> Units);
+/// <summary>A validated set of units, and the lessons that use them.</summary>
+public sealed record Pack(
+    string Id,
+    string Name,
+    ImmutableArray<UnitDefinition> Units,
+    ImmutableArray<Lesson> Lessons
+);
 
 public sealed record WeaponDefinition(string Name, WeaponProfile Profile);
 

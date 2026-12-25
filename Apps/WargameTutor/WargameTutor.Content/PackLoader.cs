@@ -45,7 +45,10 @@ public static class PackLoader
         validator.Version(manifest.FormatVersion);
         var id = validator.Text(manifest.Id, "$.id");
         var name = validator.Text(manifest.Name, "$.name");
-        var paths = ValidatePaths(manifest.Units, validator);
+        if (manifest.Units is null or [])
+            validator.Add("$.units", "must list at least one unit file");
+        var paths = ValidatePaths(manifest.Units ?? [], "$.units", validator);
+        var lessonPaths = ValidatePaths(manifest.Lessons ?? [], "$.lessons", validator);
 
         var units = ImmutableArray.CreateBuilder<UnitDefinition>();
         var unitIds = new HashSet<string>();
@@ -68,8 +71,35 @@ public static class PackLoader
                 units.Add(unit);
         }
 
+        // Lessons refer to units, so checking them against broken ones would only add noise.
+        if (errors.Count > 0)
+            return new PackLoadResult.Invalid([.. errors]);
+
+        var lessons = ImmutableArray.CreateBuilder<Lesson>();
+        var lessonIds = new HashSet<string>();
+        foreach (var path in lessonPaths)
+        {
+            var file = await ReadAsync(
+                    readFile,
+                    path,
+                    PackJsonContext.Strict.LessonFile,
+                    errors,
+                    cancellationToken
+                )
+                .ConfigureAwait(false);
+            if (file is null)
+                continue;
+
+            var lessonValidator = new FileValidator(path, errors);
+            lessonValidator.Unique(file.Id ?? "", lessonIds, "$.id");
+            if (new LessonBuilder(lessonValidator, errors, units).Build(file) is { } lesson)
+                lessons.Add(lesson);
+        }
+
         return errors.Count == 0
-            ? new PackLoadResult.Loaded(new Pack(id, name, units.ToImmutable()))
+            ? new PackLoadResult.Loaded(
+                new Pack(id, name, units.ToImmutable(), lessons.ToImmutable())
+            )
             : new PackLoadResult.Invalid([.. errors]);
     }
 
@@ -103,20 +133,18 @@ public static class PackLoader
         }
     }
 
-    private static List<string> ValidatePaths(string?[]? units, FileValidator validator)
+    private static List<string> ValidatePaths(
+        string?[] files,
+        string listField,
+        FileValidator validator
+    )
     {
         var paths = new List<string>();
-        if (units is null or [])
-        {
-            validator.Add("$.units", "must list at least one unit file");
-            return paths;
-        }
-
         var seen = new HashSet<string>();
-        for (var i = 0; i < units.Length; i++)
+        for (var i = 0; i < files.Length; i++)
         {
-            var field = $"$.units[{i}]";
-            var path = validator.Text(units[i], field);
+            var field = $"{listField}[{i}]";
+            var path = validator.Text(files[i], field);
             if (path.Length == 0)
                 continue;
 

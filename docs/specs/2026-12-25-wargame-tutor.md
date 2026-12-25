@@ -1,8 +1,9 @@
 # Wargame Tutor
 
-Status: the shooting rules engine (`WargameTutor.Rules`), the unit pack loader (`WargameTutor.Content`) and
-the first pack (`Packs/training`) are implemented under `Apps/WargameTutor`, with tests under `tests/`.
-Lessons and the web client are still design. Working title.
+Status: the shooting rules engine (`WargameTutor.Rules`), the pack loader (`WargameTutor.Content`), the
+lesson runner (`WargameTutor.Lessons`) and the first pack with lesson one (`Packs/training`) are
+implemented under `Apps/WargameTutor`, with tests under `tests/`. The web client is still design. Working
+title.
 
 ## Problem
 
@@ -124,15 +125,29 @@ A pack is a folder holding a manifest, unit files and lesson files. Unit example
 }
 ```
 
-The manifest is `pack.json`: `formatVersion`, `id`, `name`, and `units`, a list of unit file paths inside
-the pack. Version 1 allows exactly one entry in `models`. Unknown and duplicate fields are errors, so
+The manifest is `pack.json`: `formatVersion`, `id`, `name`, and `units` and `lessons`, which list file
+paths inside the pack. Version 1 allows exactly one entry in `models`. Unknown and duplicate fields are errors, so
 typos are caught.
 
 The loader takes a function that reads a file by relative path, because the browser has to fetch files.
 Local packs belong in `Apps/WargameTutor/LocalPacks/`, which git ignores.
 
-Lesson files hold the board setup, scripted dice, and an ordered list of steps: `explain`, `choose`,
-`predict` or `roll`.
+A lesson file holds the board size and a list of scenes. Each scene is one attack: its unit positions,
+its dice, and an ordered list of steps:
+
+| Step | Purpose |
+|---|---|
+| `explain` | Text to read |
+| `choose` | The player picks a target, with wording for out of range and friendly units |
+| `predict` | The player says what the `hit`, `wound` or `save` roll needs. With a `hint`, a first wrong answer can be corrected; without one, the answer is given at once |
+| `roll` | Reveals the `hit`, `wound`, `save` or `damage` stage |
+
+A scene without `dice` rolls randomly. Its `hit`, `wound` and `save` rolls then need `none` wording for
+when nothing carries on, which ends the attack and skips to whatever follows the damage roll.
+
+Wording can include values: `{range}`, or `{hits:shot|shots}` for "1 shot" or "3 shots". The loader plays
+through every attack and refuses a lesson that has scripted dice left over or missing, more or fewer than
+one legal target, or wording that uses a result before it is revealed.
 
 `Rules` returns explanations as data (for example `WoundRoll`, needed 3, strength 4, toughness 3), not
 sentences. Lesson wording can then change without touching the rules.
@@ -157,7 +172,8 @@ The player has five infantry facing small enemy squads, seen from above.
 3. **Follow the dice.** Each stage shows which dice carried on, through to models being removed.
 4. **Try again unaided** against a tougher target.
 
-Dice are scripted the first time and random on the retry.
+Dice are scripted the first time and random on the retry. The retry does not repeat the numbers in its
+questions, so the web client must show the profiles of the player's weapon and the enemy units.
 
 ### Roadmap
 
