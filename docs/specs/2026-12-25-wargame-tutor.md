@@ -201,6 +201,11 @@ own repository so that Yaeger stays a general engine.
 - **Content:** every public pack loads, and every lesson can be played to the end automatically.
 - **Browser:** one Playwright run through lesson one, with a mouse and by touch, plus a broken pack and a
   browser without WebGL. It is run by hand for now, not in CI.
+
+### Hosting
+
+GitHub Pages, in the `wargame-tutor` folder of the docs site. The page uses relative addresses, so it does not
+depend on the domain or folder.
 - **Teaching:** a session with someone new to the game, judged against the success criterion.
 
 ## Out of Scope

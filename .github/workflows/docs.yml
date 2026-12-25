@@ -1,4 +1,4 @@
-name: Deploy Documentation
+name: Deploy Documentation and Wargame Tutor
 
 on:
   push:
@@ -7,6 +7,9 @@ on:
     paths:
       - 'docs/**'
       - 'mkdocs.yml'
+      - '.github/workflows/docs.yml'
+      - 'Apps/WargameTutor/**'
+      - 'src/Engine/**'
   workflow_dispatch:
 
 permissions:
@@ -34,6 +37,17 @@ jobs:
 
       - name: Build documentation
         run: mkdocs build
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      # A site has a single Pages deployment, so the app is published into a folder of the docs site.
+      - name: Publish Wargame Tutor
+        run: |
+          dotnet publish Apps/WargameTutor/WargameTutor.Web -c Release -o "$RUNNER_TEMP/wargame-tutor"
+          cp -r "$RUNNER_TEMP/wargame-tutor/wwwroot" site/wargame-tutor
 
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3

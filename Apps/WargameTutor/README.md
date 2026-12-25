@@ -7,6 +7,9 @@ The design is in [`docs/specs/2026-12-25-wargame-tutor.md`](../../docs/specs/202
 
 ## Play it
 
+The version on `main` is published to <https://anbora.dk/Yaeger/wargame-tutor/> together with the docs, by
+`.github/workflows/docs.yml`. To run your own copy:
+
 ```bash
 dotnet run --project Apps/WargameTutor/WargameTutor.Web
 ```

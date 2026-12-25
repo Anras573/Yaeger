@@ -258,6 +258,14 @@ dd {
     justify-self: start;
 }
 
+footer {
+    max-width: 90rem;
+    margin: 0 auto;
+    padding: 1.25rem;
+    color: var(--muted);
+    font-size: 0.95rem;
+}
+
 .notice {
     max-width: 40rem;
     margin: 20vh auto 0;
