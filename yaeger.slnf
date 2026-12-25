@@ -6,6 +6,8 @@
       "src\\Engine\\Yaeger.Core\\Yaeger.Core.csproj",
       "src\\Engine\\Yaeger.Browser\\Yaeger.Browser.csproj",
       "tests\\Yaeger.Tests\\Yaeger.Tests.csproj",
+      "Apps\\WargameTutor\\WargameTutor.Rules\\WargameTutor.Rules.csproj",
+      "tests\\WargameTutor.Rules.Tests\\WargameTutor.Rules.Tests.csproj",
       "Samples\\Pong\\Pong.csproj",
       "Samples\\Benchmarks\\Benchmarks.csproj",
       "Samples\\FeatureGallery\\FeatureGallery.csproj",

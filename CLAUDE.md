@@ -40,6 +40,8 @@ Running samples requires a display; `System.PlatformNotSupportedException` in he
 
 Yaeger is a modular 2D/3D game engine built around ECS. Games wire it together at the `Program.cs` level (`Samples/Pong/` is the minimal example; `Samples/Platformer/` and `Samples/SponzaNight/` are the 2D and 3D showcases composing many features together; `Samples/FeatureGallery/` holds small single-feature scenes behind a menu (`--scene <Name>`); `Samples/Benchmarks/` holds perf smoke tests; `Samples/BrowserDemo/` is the WebAssembly host). Per-feature documentation lives in `docs/` (start at `docs/index.md`, whose "Where to see it" table maps each feature to the sample that shows it).
 
+`Apps/WargameTutor/` is a separate application, not part of the engine: `WargameTutor.Rules` is a plain C# rules library that must not reference any Yaeger assembly. Its design is in `docs/specs/2026-12-25-wargame-tutor.md`.
+
 ### Assembly split
 
 Three engine assemblies under `src/Engine/`:

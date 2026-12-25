@@ -1,6 +1,7 @@
 # Wargame Tutor
 
-Status: design, not yet implemented. Working title.
+Status: the shooting rules engine is implemented in `Apps/WargameTutor/WargameTutor.Rules`, with tests in
+`tests/WargameTutor.Rules.Tests`. Everything else is still design. Working title.
 
 ## Problem
 
@@ -90,8 +91,15 @@ An unmodified 1 always fails. An unmodified 6 to hit or wound always succeeds.
 `ap` is stored as zero or a negative number and added to the save roll.
 
 Source: the [official core rules](https://40k-rules.warhammer-community.com/en/core-rules), read in
-December 2026. The page does not state an edition, so recheck it before implementing, including the
-damage carry-over rule.
+December 2026. The parts we read do not state an edition, but the attack sequence matches a reference
+that is explicitly for 11th edition. No rule carries leftover damage from one attack to another model.
+
+Range is measured between the closest edges of the bases and checked for each model, so part of a unit
+can fire while the rest cannot. When no model is wounded, the defender may choose which one takes the
+next attack; for now the engine takes them in list order.
+
+In the first version every model in a unit shares one profile and one set of weapons. The engine does
+not yet track phases, turns or whether a unit has already fired.
 
 ### Content format
 
