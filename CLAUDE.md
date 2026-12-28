@@ -156,6 +156,10 @@ Retained-mode, screen-space UI built from ECS components: `UiRect` (position/siz
 
 `ImGuiInspector` is an in-game Dear ImGui overlay for live entity/component editing (2D and 3D). Construct with `(window, world, optionalRegistry)`, call `inspector.Render(delta)` **last** in `OnRender` every frame (even while hidden), and bind a key to `Toggle()`. Selected entities get in-world **selection gizmos** (transform axes, AABB/camera/light visualisations) rendered by `GizmoRenderer`; appearance is configurable via `inspector.GizmoStyle`, visibility via `inspector.ShowGizmos`. See `docs/editor.md` and `Samples/FeatureGallery/Scenes/CornellBox` (F1 toggles).
 
+### Debug dumps (`Diagnostics/DebugDump`, `ECS/WorldDump`)
+
+`DebugDump(window, world)` writes a folder (`summary.md`, `screenshot.png`, `world.json`, `diagnostics.json`) describing the current frame. Call `AfterRender(delta)` **last** in `OnRender` and bind a key to `Request()`. To debug a wired sample (Platformer, SponzaNight) without a display: `YAEGER_DUMP=<dir>@frame:<n> xvfb-run -a dotnet run --project Samples/Platformer/Platformer.csproj` dumps that frame into `<dir>` and exits. `WorldDump.Serialize(world)` (in `Yaeger.Core`) reads stored component fields by reflection, so it needs no serializers and never runs component code; it is not loadable — that's `SceneSaver`. See `docs/debug-dumps.md`.
+
 ### Windowing (`Windowing/Window`)
 
 Wraps Silk.NET's `IWindow`. The public surface is event-based: `OnLoad`, `OnUpdate`, `OnRender`, `OnResize`, `OnClosing`. Exposes `window.Gl` (the OpenGL context) and `window.AudioContext`. Always `using var window = Window.Create();` to ensure disposal. `Window.Create(new WindowSettings { Title, Width, Height, VSync, Resizable, Fullscreen, UpdatesPerSecond, FramesPerSecond })` configures it without exposing Silk.NET types; `Title`/`Fullscreen`/`VSync`/`SetSize` change it at runtime.

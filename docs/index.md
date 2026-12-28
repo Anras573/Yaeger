@@ -30,6 +30,7 @@ Yaeger is a modular, experimental 2D/3D game engine written in C#. It provides a
 - **UI system** — ECS-based screen-space panels, buttons, and labels ([ui.md](ui.md))
 - **Input handling** (keyboard, mouse, gamepad — native only for now; `IInputState.IsMouseInside` reports whether the pointer is over the window/canvas on native and browser)
 - **Editor overlay** — in-game ImGui inspector for live entity/component editing ([editor.md](editor.md))
+- **Debug dumps** — a screenshot plus every entity and component written to a folder, by hotkey or unattended, for debugging by a person or a coding agent ([debug-dumps.md](debug-dumps.md))
 - **Asset hot-reload** — opt-in, dev-time watcher that re-uploads changed textures and re-instantiates changed scenes without restarting ([asset-hot-reload.md](asset-hot-reload.md))
 - Extensible component and system design
 
@@ -68,6 +69,7 @@ FeatureGallery scene names are also listed in [its README](../Samples/FeatureGal
 | UI | [Platformer](../Samples/Platformer/Systems/GameFlowSystem.cs) (title/pause/HUD); the FeatureGallery menu itself | `--project Samples/Platformer/Platformer.csproj` |
 | Input | Mouse: [Mouse](../Samples/FeatureGallery/Scenes/Mouse) gallery scene; keyboard + gamepad: [Platformer](../Samples/Platformer); touch: [BrowserDemo](../Samples/BrowserDemo) | `--project Samples/FeatureGallery/FeatureGallery.csproj -- --scene "Mouse"` |
 | Editor overlay | **F1** in the [Cornell Box](../Samples/FeatureGallery/Scenes/CornellBox), Sponza and Damaged Helmet scenes, and [SponzaNight](../Samples/SponzaNight) | `--project Samples/FeatureGallery/FeatureGallery.csproj -- --scene "Cornell Box"` |
+| Debug dumps | **F9** in [Platformer](../Samples/Platformer) and [SponzaNight](../Samples/SponzaNight), or `YAEGER_DUMP=<dir>` | `--project Samples/Platformer/Platformer.csproj` |
 | Asset hot-reload | [Hot Reload](../Samples/FeatureGallery/Scenes/HotReload) gallery scene | `--project Samples/FeatureGallery/FeatureGallery.csproj -- --scene "Hot Reload"` |
 | Browser / WebAssembly | [BrowserDemo](../Samples/BrowserDemo) | `--project Samples/BrowserDemo/BrowserDemo.csproj` |
 

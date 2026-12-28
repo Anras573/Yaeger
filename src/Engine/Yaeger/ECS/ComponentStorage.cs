@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 
 namespace Yaeger.ECS;
@@ -42,6 +43,15 @@ public class ComponentStorage<T> : IComponentStore
     private int _version;
 
     public int Count => _count;
+
+    Type IComponentStore.ComponentType => typeof(T);
+
+    bool IComponentStore.TryGetBoxed(Entity entity, [NotNullWhen(true)] out object? component)
+    {
+        var index = IndexOf(entity);
+        component = index >= 0 ? _components[index] : null;
+        return index >= 0;
+    }
 
     /// <summary>Incremented by every structural change (a new entity added, or one removed).</summary>
     internal int Version => _version;

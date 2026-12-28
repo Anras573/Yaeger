@@ -38,6 +38,7 @@ dotnet run --project Samples/Platformer/Platformer.csproj
 | `A` / `D` or `←` / `→` | Move left / right (also pans the debug camera when it's active — see below) |
 | `Space` or `↑` | Jump (hold longer for a higher jump; release early to cut it short) |
 | `P` | Pause / resume |
+| `F9` | Write a [debug dump](../../docs/debug-dumps.md) (screenshot + world state) |
 | `C` | Toggle the debug free camera (manual pan/zoom/rotate instead of following the player) |
 | `W` / `S` (debug camera only) | Pan up / down |
 | `Q` / `E` (debug camera only) | Zoom out / in |

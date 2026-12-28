@@ -2,6 +2,7 @@ using System.Numerics;
 using Platformer.Components;
 using Platformer.Systems;
 using Yaeger.Audio;
+using Yaeger.Diagnostics;
 using Yaeger.ECS;
 using Yaeger.ECS.Serializers;
 using Yaeger.Font;
@@ -445,12 +446,18 @@ Keyboard.AddKeyDown(
 Gamepad.AddButtonDown(GamepadButton.A, TryJump);
 Gamepad.AddButtonUp(GamepadButton.A, TryCutJump);
 
+// F9 writes a debug dump (screenshot + world state); YAEGER_DUMP does it unattended. See
+// docs/debug-dumps.md.
+var debugDump = new DebugDump(window, world);
+Keyboard.AddKeyDown(Keys.F9, debugDump.Request);
+
 window.OnUpdate += Update;
-window.OnRender += _ =>
+window.OnRender += delta =>
 {
     renderSystem.Render();
     particleEffects.Render();
     gameFlow.Render();
+    debugDump.AfterRender(delta);
 };
 window.OnResize += size => gameFlow.Resize(size);
 window.OnClosing += () =>
