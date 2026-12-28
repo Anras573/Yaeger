@@ -8,6 +8,8 @@ internal interface IComponentStore
 
     int Count { get; }
 
+    Entity EntityAt(int denseIndex);
+
     bool Remove(Entity entity);
 
     /// <summary>

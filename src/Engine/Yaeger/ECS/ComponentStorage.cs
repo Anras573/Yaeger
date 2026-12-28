@@ -46,6 +46,8 @@ public class ComponentStorage<T> : IComponentStore
 
     Type IComponentStore.ComponentType => typeof(T);
 
+    Entity IComponentStore.EntityAt(int denseIndex) => EntityAt(denseIndex);
+
     bool IComponentStore.TryGetBoxed(Entity entity, [NotNullWhen(true)] out object? component)
     {
         var index = IndexOf(entity);

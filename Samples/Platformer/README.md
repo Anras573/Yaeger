@@ -10,6 +10,9 @@ level exercising every feature both epics added, composed the way a real game wo
 
 ```bash
 dotnet run --project Samples/Platformer/Platformer.csproj
+
+# Skip the title screen and start in the level
+dotnet run --project Samples/Platformer/Platformer.csproj -- --play
 ```
 
 **Note:** Requires a display. `System.PlatformNotSupportedException` in headless environments is expected.

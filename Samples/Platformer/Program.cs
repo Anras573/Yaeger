@@ -473,12 +473,18 @@ window.OnClosing += () =>
     renderer.Dispose();
 };
 
+// --play skips the title screen, so an unattended run (see docs/debug-dumps.md) reaches the level.
+if (args.Contains("--play"))
+    gameFlow.StartGame();
+
 window.Run();
 return;
 
 void Update(double deltaTimeD)
 {
-    var dt = (float)deltaTimeD;
+    // CharacterControllerSystem moves by the whole delta at once, so one long frame (startup, a
+    // dragged window) would drop the player straight through the ground. Slow down instead.
+    var dt = MathF.Min((float)deltaTimeD, 0.05f);
 
     gameFlow.Update(dt);
 

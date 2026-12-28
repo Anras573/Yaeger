@@ -5,7 +5,7 @@ can debug from files instead of watching the window. It is native only.
 
 | File | Contents |
 |---|---|
-| `summary.md` | What the dump contains, and any part that could not be written |
+| `summary.md` | Possible problems, which entities are in view, and any part that could not be written |
 | `screenshot.png` | The frame as drawn, including UI and any open editor overlay |
 | `world.json` | Every entity and component, one entity per line |
 | `diagnostics.json` | Frame number and timing, window, active cameras, OpenGL details and pending error |
@@ -39,12 +39,31 @@ Set `YAEGER_DUMP` and any game wired as above dumps one frame and closes, with n
 # Frame 60 (the default)
 YAEGER_DUMP=/tmp/dump dotnet run --project Samples/Platformer/Platformer.csproj
 
-# A chosen frame, on a machine without a display
-YAEGER_DUMP=/tmp/dump@frame:200 xvfb-run -a dotnet run --project Samples/Platformer/Platformer.csproj
+# A chosen frame, on a machine without a display. --play skips Platformer's title screen.
+YAEGER_DUMP=/tmp/dump@frame:200 xvfb-run -a dotnet run --project Samples/Platformer/Platformer.csproj -- --play
 ```
 
 The files go straight into that directory, replacing an earlier dump there. A malformed value throws
 when `DebugDump` is constructed.
+
+## Reading `summary.md`
+
+**Possible problems** lists states that usually explain something missing or misplaced, with the
+entities affected:
+
+- a transform or velocity that is `NaN` or infinite
+- something drawn with zero scale
+- a `Sprite`, `SpriteSheet`, `Tilemap` or `MeshHandle` missing a component it needs to be drawn
+- a component added to an entity after it was destroyed
+- a `CameraFollow` whose target is gone, a non-positive `Camera2D` zoom, several cameras, or 3D
+  meshes without a `Camera3D`
+
+They are hints: a game may do any of these on purpose. The section is left out when nothing is found.
+
+**In view** counts the drawn entities the active camera can see and names the others. Text, UI and
+particles are not counted, nor are meshes without `Aabb3D` bounds.
+
+A missing texture file is not listed, because drawing it already throws an exception naming the file.
 
 ## Reading `world.json`
 

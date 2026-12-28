@@ -207,8 +207,12 @@ public sealed class GameFlowSystem
         }
     }
 
-    private void StartGame()
+    /// <summary>Leaves the title screen and starts a fresh run, as the Play button does.</summary>
+    public void StartGame()
     {
+        if (State != GameState.Title)
+            return;
+
         HideTitleMenu();
         EnsureHud();
         Score = 0;

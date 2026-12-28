@@ -7,6 +7,7 @@ using System.Text.Json.Nodes;
 using Silk.NET.OpenGL;
 using Yaeger.ECS;
 using Yaeger.Graphics;
+using Yaeger.Platform;
 using Yaeger.Rendering;
 using Yaeger.Windowing;
 
@@ -113,7 +114,8 @@ public sealed class DebugDump
         WritePart("diagnostics.json", path => File.WriteAllText(path, DescribeRuntime()));
         WritePart("world.json", path => File.WriteAllText(path, WorldDump.Serialize(_world)));
         WritePart("screenshot.png", path => ScreenshotCapture.SaveFramebufferPng(_window, path));
-        File.WriteAllText(Path.Combine(directory, "summary.md"), DescribeDump(problems));
+        // Last, because it lists what went wrong with the others.
+        WritePart("summary.md", path => File.WriteAllText(path, DescribeDump(problems)));
         return problems;
 
         void WritePart(string fileName, Action<string> write)
@@ -206,12 +208,25 @@ public sealed class DebugDump
             "- `world.json`: every entity and component, one entity per line; search for `\"id\":5,` or a tag"
         );
         summary.AppendLine("- `diagnostics.json`: frame timing, window, active cameras, OpenGL");
-        if (problems.Count > 0)
-        {
-            summary.AppendLine().AppendLine("## Parts that could not be written").AppendLine();
-            foreach (var problem in problems)
-                summary.AppendLine(CultureInfo.InvariantCulture, $"- {problem}");
-        }
+
+        AppendSection("Possible problems", WorldInspection.FindProblems(_world));
+        AppendSection(
+            "In view",
+            WorldInspection.DescribeView(_world, ((IViewport)_window).AspectRatio)
+        );
+        AppendSection("Parts that could not be written", problems);
         return summary.ToString();
+
+        void AppendSection(string title, IReadOnlyList<string> lines)
+        {
+            if (lines.Count == 0)
+                return;
+            summary
+                .AppendLine()
+                .AppendLine(CultureInfo.InvariantCulture, $"## {title}")
+                .AppendLine();
+            foreach (var line in lines)
+                summary.AppendLine(CultureInfo.InvariantCulture, $"- {line}");
+        }
     }
 }
