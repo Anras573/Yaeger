@@ -95,6 +95,13 @@ Note that only *position* is clamped; velocity is left alone. The actual bounce/
 response comes from the same step's ordinary discrete resolution, which runs immediately
 afterward in the same `PhysicsWorld2D` step — not from the sweep itself.
 
+`CharacterControllerSystem` runs outside this pipeline and takes your frame delta as is, so it has its
+own guard: when a controller would move further than its smaller half-extent in one update, the update
+is split into shorter moves, each resolved in turn. Ordinary frames stay a single move. Contact flags
+such as `IsGrounded` describe the end of the update, `Contacts` lists each surface touched on the way
+once, and triggers are only tested where the update ends. One update makes at most 128 moves; at more
+extreme speeds the rest of the distance is dropped.
+
 Candidate obstacles come from a region query of the mover's swept AABB (start box ∪ end box)
 against the shared broadphase (see below), so cost scales with the colliders near the mover's path,
 not with every collider in the world. Obstacles are seen at their start-of-step positions — a

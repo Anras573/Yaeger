@@ -482,9 +482,7 @@ return;
 
 void Update(double deltaTimeD)
 {
-    // CharacterControllerSystem moves by the whole delta at once, so one long frame (startup, a
-    // dragged window) would drop the player straight through the ground. Slow down instead.
-    var dt = MathF.Min((float)deltaTimeD, 0.05f);
+    var dt = (float)deltaTimeD;
 
     gameFlow.Update(dt);
 

@@ -59,6 +59,13 @@ namespace Yaeger.Physics.Systems;
 /// ceilings. <c>IsTouchingWallLeft/Right</c> and <c>IsTouchingCeiling</c> remain world-space
 /// contact flags. With zero gravity, world-down is assumed.
 /// </para>
+/// <para>
+/// <b>Long frames</b>: a move longer than the controller's smaller half-extent could land past an
+/// obstacle without ever overlapping it, so such an update is split into shorter moves, each
+/// resolved in turn. Ordinary frames are a single move. Contact flags describe the end of the
+/// update, <see cref="Contacts"/> lists everything touched on the way, and triggers are only tested
+/// where the update ends.
+/// </para>
 /// </remarks>
 public class CharacterControllerSystem : IUpdateSystem
 {
@@ -114,6 +121,12 @@ public class CharacterControllerSystem : IUpdateSystem
     /// Minimum <c>dot(contactNormal, -gravityDirection)</c> for a contact to count as ground.
     /// </summary>
     private const float GroundDotThreshold = 0.5f;
+
+    /// <summary>
+    /// Most moves one <see cref="Update"/> splits into. Only extreme speeds reach it, and then the
+    /// rest of the distance is dropped: falling short is recoverable, passing through a wall isn't.
+    /// </summary>
+    private const int MaxMovesPerUpdate = 128;
 
     /// <summary>
     /// The gravity vector applied to every <see cref="CharacterController2D"/> (scaled by each
@@ -175,19 +188,43 @@ public class CharacterControllerSystem : IUpdateSystem
             var position = transform.Position;
             ApplyGroundCarry(ref controller, ref position);
 
-            velocity.Linear += Gravity * controller.GravityScale * deltaTime;
+            var gravity = Gravity * controller.GravityScale;
+            var firstContact = _contacts.Count;
+            var remaining = deltaTime;
+            // A zero or negative delta still runs one move, which refreshes the contact flags.
+            for (var move = 0; move == 0 || (remaining > 0f && move < MaxMovesPerUpdate); move++)
+            {
+                var moveTime = GetSafeMoveTime(controller, velocity.Linear, gravity, remaining);
+                remaining -= moveTime;
 
-            controller.IsGrounded = false;
-            controller.IsTouchingWallLeft = false;
-            controller.IsTouchingWallRight = false;
-            controller.IsTouchingCeiling = false;
-            controller.GroundNormal = Vector2.Zero;
-            controller.GroundEntity = null;
+                velocity.Linear += gravity * moveTime;
 
-            // X-axis first, then Y — see the type-level remarks for why this ordering avoids
-            // tile-seam snags.
-            MoveHorizontal(entity, ref controller, ref position, ref velocity, deltaTime);
-            MoveVertical(entity, ref controller, ref position, ref velocity, deltaTime);
+                controller.IsGrounded = false;
+                controller.IsTouchingWallLeft = false;
+                controller.IsTouchingWallRight = false;
+                controller.IsTouchingCeiling = false;
+                controller.GroundNormal = Vector2.Zero;
+                controller.GroundEntity = null;
+
+                // X-axis first, then Y — see the type-level remarks for why this ordering avoids
+                // tile-seam snags.
+                MoveHorizontal(
+                    entity,
+                    ref controller,
+                    ref position,
+                    ref velocity,
+                    moveTime,
+                    firstContact
+                );
+                MoveVertical(
+                    entity,
+                    ref controller,
+                    ref position,
+                    ref velocity,
+                    moveTime,
+                    firstContact
+                );
+            }
 
             transform.Position = position;
             world.AddComponent(entity, transform);
@@ -199,6 +236,50 @@ public class CharacterControllerSystem : IUpdateSystem
 
         foreach (var contact in _contacts)
             OnContact?.Invoke(contact);
+    }
+
+    /// <summary>
+    /// How much of <paramref name="remaining"/> can be moved at once without the controller's centre
+    /// passing an obstacle's centre, after which it would be pushed out of the far side or miss the
+    /// obstacle altogether. That holds as long as neither axis moves more than a half-extent.
+    /// </summary>
+    private static float GetSafeMoveTime(
+        CharacterController2D controller,
+        Vector2 velocity,
+        Vector2 gravity,
+        float remaining
+    )
+    {
+        // The smaller extent serves both axes: a deeper overlap than that on a small obstacle would
+        // make the least-penetration test pick the wrong axis.
+        var maxDistance = MathF.Min(controller.HalfSize.X, controller.HalfSize.Y);
+        if (maxDistance <= 0f)
+            return remaining;
+
+        var safeTime = MathF.Min(
+            TimeToCover(maxDistance, velocity.X, gravity.X),
+            TimeToCover(maxDistance, velocity.Y, gravity.Y)
+        );
+        return safeTime < remaining ? safeTime : remaining;
+
+        // Solves speed * t + acceleration * t^2 = distance, which is what one move covers since
+        // gravity is added to the velocity first. Infinite when nothing is moving.
+        static float TimeToCover(float distance, float velocity, float acceleration)
+        {
+            var speed = MathF.Abs(velocity);
+            var root = MathF.Sqrt(speed * speed + 4f * MathF.Abs(acceleration) * distance);
+            return 2f * distance / (speed + root);
+        }
+    }
+
+    /// <summary>
+    /// Records a contact once per update, however many of the update's moves touch it.
+    /// </summary>
+    private void AddContact(Contact contact, int firstContact)
+    {
+        // Only this controller's own contacts, which start at firstContact, can match.
+        if (_contacts.IndexOf(contact, firstContact) < 0)
+            _contacts.Add(contact);
     }
 
     /// <summary>
@@ -300,7 +381,8 @@ public class CharacterControllerSystem : IUpdateSystem
         ref CharacterController2D controller,
         ref Vector2 position,
         ref Velocity2D velocity,
-        float deltaTime
+        float deltaTime,
+        int firstContact
     )
     {
         var previous = position;
@@ -377,7 +459,7 @@ public class CharacterControllerSystem : IUpdateSystem
             else
                 controller.IsTouchingWallLeft = true;
 
-            _contacts.Add(new Contact(entity, candidateEntity, new Vector2(pushX, 0f)));
+            AddContact(new Contact(entity, candidateEntity, new Vector2(pushX, 0f)), firstContact);
             TryRegisterGround(ref controller, new Vector2(pushX, 0f), candidateEntity);
         }
     }
@@ -387,7 +469,8 @@ public class CharacterControllerSystem : IUpdateSystem
         ref CharacterController2D controller,
         ref Vector2 position,
         ref Velocity2D velocity,
-        float deltaTime
+        float deltaTime,
+        int firstContact
     )
     {
         var previous = position;
@@ -439,7 +522,7 @@ public class CharacterControllerSystem : IUpdateSystem
             if (pushY < 0f)
                 controller.IsTouchingCeiling = true;
 
-            _contacts.Add(new Contact(entity, candidateEntity, new Vector2(0f, pushY)));
+            AddContact(new Contact(entity, candidateEntity, new Vector2(0f, pushY)), firstContact);
             TryRegisterGround(ref controller, new Vector2(0f, pushY), candidateEntity);
         }
     }
