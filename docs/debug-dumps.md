@@ -5,7 +5,7 @@ can debug from files instead of watching the window. It is native only.
 
 | File | Contents |
 |---|---|
-| `summary.md` | Possible problems, which entities are in view, and any part that could not be written |
+| `summary.md` | The exception after a crash, possible problems, which entities are in view, and any part that could not be written |
 | `screenshot.png` | The frame as drawn, including UI and any open editor overlay |
 | `world.json` | Every entity and component, one entity per line |
 | `diagnostics.json` | Frame number and timing, window, active cameras, OpenGL details and pending error |
@@ -45,6 +45,19 @@ YAEGER_DUMP=/tmp/dump@frame:200 xvfb-run -a dotnet run --project Samples/Platfor
 
 The files go straight into that directory, replacing an earlier dump there. A malformed value throws
 when `DebugDump` is constructed.
+
+## Crashes
+
+An unhandled exception writes a dump to `dumps/crash-<timestamp>/`, and then the game crashes as it
+would have anyway. No extra wiring is needed, but only exceptions thrown after `DebugDump` is
+constructed are caught, so construct it right after the window and world.
+
+- With `YAEGER_DUMP` set, a crash before the chosen frame goes into that directory instead.
+- `summary.md` starts with the exception and its stack trace.
+- `screenshot.png` may be half drawn or show an earlier frame.
+- An exception on another thread, or while the window is closing, gets no screenshot, window or OpenGL
+  details, because they can't be read safely then.
+- An exception your own code catches writes nothing. Call `Capture(directory)` there if you want one.
 
 ## Reading `summary.md`
 
@@ -88,7 +101,8 @@ a test. It is for reading only; use [`SceneSaver`](scenes.md) for files you want
 - State held inside systems, such as physics contacts or live particles, is not included; only
   components are.
 - A dump is one moment, not a replay.
-- Crashes don't trigger a dump.
+- A crash that isn't a .NET exception, such as a stack overflow or a fault inside a graphics driver,
+  writes nothing.
 
 ## See it in action
 

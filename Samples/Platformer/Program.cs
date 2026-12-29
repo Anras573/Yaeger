@@ -33,6 +33,10 @@ using Yaeger.Windowing;
 using var window = Window.Create();
 var world = new World();
 
+// F9 writes a debug dump (screenshot + world state), as does a crash; YAEGER_DUMP does it unattended.
+// Constructed first so that it also covers a crash during setup. See docs/debug-dumps.md.
+var debugDump = new DebugDump(window, world);
+
 var renderer = new Renderer(window);
 var fontManager = new FontManager();
 var textRenderer = new TextRenderer(window, fontManager);
@@ -446,9 +450,6 @@ Keyboard.AddKeyDown(
 Gamepad.AddButtonDown(GamepadButton.A, TryJump);
 Gamepad.AddButtonUp(GamepadButton.A, TryCutJump);
 
-// F9 writes a debug dump (screenshot + world state); YAEGER_DUMP does it unattended. See
-// docs/debug-dumps.md.
-var debugDump = new DebugDump(window, world);
 Keyboard.AddKeyDown(Keys.F9, debugDump.Request);
 
 window.OnUpdate += Update;

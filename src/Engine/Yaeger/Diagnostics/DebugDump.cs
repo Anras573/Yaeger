@@ -21,7 +21,8 @@ namespace Yaeger.Diagnostics;
 /// Call <see cref="AfterRender"/> last in <see cref="Window.OnRender"/>, and bind a key to
 /// <see cref="Request"/>. Setting the <c>YAEGER_DUMP</c> environment variable to
 /// <c>&lt;directory&gt;</c> or <c>&lt;directory&gt;@frame:&lt;n&gt;</c> dumps that frame (default
-/// 60) straight into the directory and then closes the window. See docs/debug-dumps.md.
+/// 60) straight into the directory and then closes the window. An unhandled exception writes a dump
+/// too, from construction onwards, so construct this early. See docs/debug-dumps.md.
 /// </remarks>
 public sealed class DebugDump
 {
@@ -36,6 +37,8 @@ public sealed class DebugDump
     private readonly Window _window;
     private readonly World _world;
     private readonly string _outputDirectory;
+    private readonly int _windowThreadId = Environment.CurrentManagedThreadId;
+    private bool _isClosing;
     private DebugDumpSchedule? _schedule;
     private bool _isRequested;
     private int _frame;
@@ -45,7 +48,7 @@ public sealed class DebugDump
     /// <param name="window">The window whose frame is captured.</param>
     /// <param name="world">The world whose entities are written.</param>
     /// <param name="outputDirectory">
-    /// Where <see cref="Request"/> creates its timestamped folders, relative to the current
+    /// Where <see cref="Request"/> and crashes create their timestamped folders, relative to the current
     /// directory. Not used by <c>YAEGER_DUMP</c>, which names its own directory.
     /// </param>
     /// <exception cref="FormatException"><c>YAEGER_DUMP</c> is set to an invalid value.</exception>
@@ -61,6 +64,12 @@ public sealed class DebugDump
         _schedule = DebugDumpSchedule.Parse(
             Environment.GetEnvironmentVariable(EnvironmentVariable)
         );
+
+        _window.OnClosing += () => _isClosing = true;
+        // Raised where the exception was thrown, before any using or finally block has run, so the
+        // world and window are still as the crash left them.
+        AppDomain.CurrentDomain.UnhandledException += (_, args) =>
+            CaptureCrash(args.ExceptionObject);
     }
 
     /// <summary>
@@ -82,10 +91,7 @@ public sealed class DebugDump
         if (_isRequested)
         {
             _isRequested = false;
-            var name =
-                "dump-"
-                + DateTime.Now.ToString("yyyyMMdd-HHmmss-fff", CultureInfo.InvariantCulture);
-            CaptureAndReport(Path.Combine(_outputDirectory, name));
+            CaptureAndReport(CreateTimestampedPath("dump"));
         }
 
         if (_schedule is { } schedule && _frame >= schedule.Frame)
@@ -104,7 +110,9 @@ public sealed class DebugDump
     /// One message per part that could not be written; empty when the dump is complete. The other
     /// parts are still written, and the same messages appear in <c>summary.md</c>.
     /// </returns>
-    public IReadOnlyList<string> Capture(string directory)
+    public IReadOnlyList<string> Capture(string directory) => Capture(directory, crash: null);
+
+    private List<string> Capture(string directory, object? crash)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(directory);
         Directory.CreateDirectory(directory);
@@ -113,9 +121,9 @@ public sealed class DebugDump
         // Diagnostics go first so the pending OpenGL error is the game's, not the screenshot's.
         WritePart("diagnostics.json", path => File.WriteAllText(path, DescribeRuntime()));
         WritePart("world.json", path => File.WriteAllText(path, WorldDump.Serialize(_world)));
-        WritePart("screenshot.png", path => ScreenshotCapture.SaveFramebufferPng(_window, path));
+        WritePart("screenshot.png", path => SaveScreenshot(path, crash is not null));
         // Last, because it lists what went wrong with the others.
-        WritePart("summary.md", path => File.WriteAllText(path, DescribeDump(problems)));
+        WritePart("summary.md", path => File.WriteAllText(path, DescribeDump(problems, crash)));
         return problems;
 
         void WritePart(string fileName, Action<string> write)
@@ -136,54 +144,96 @@ public sealed class DebugDump
         }
     }
 
-    private void CaptureAndReport(string directory)
+    // OpenGL calls made on another thread, or after the context is gone, can take the process down
+    // before the rest of the dump is written.
+    private bool CanUseWindow =>
+        !_isClosing && Environment.CurrentManagedThreadId == _windowThreadId;
+
+    private void SaveScreenshot(string path, bool isCrash)
+    {
+        if (!CanUseWindow)
+        {
+            throw new InvalidOperationException(
+                "the window can't be read from another thread or once it is closing."
+            );
+        }
+
+        // A crash while drawing can leave an offscreen target bound. Nothing draws after a crash,
+        // so there is no need to restore it.
+        if (isCrash)
+            _window.Gl.BindFramebuffer(FramebufferTarget.ReadFramebuffer, 0);
+        ScreenshotCapture.SaveFramebufferPng(_window, path);
+    }
+
+    private string CreateTimestampedPath(string prefix)
+    {
+        var time = DateTime.Now.ToString("yyyyMMdd-HHmmss-fff", CultureInfo.InvariantCulture);
+        return Path.Combine(_outputDirectory, $"{prefix}-{time}");
+    }
+
+    private void CaptureCrash(object exception)
+    {
+        // An unattended run looks in the directory it named, so a crash before its frame goes there.
+        var directory = _schedule?.Directory ?? CreateTimestampedPath("crash");
+        CaptureAndReport(directory, exception);
+    }
+
+    private void CaptureAndReport(string directory, object? crash = null)
     {
         var fullPath = Path.GetFullPath(directory);
         try
         {
-            foreach (var problem in Capture(fullPath))
+            foreach (var problem in Capture(fullPath, crash))
                 Console.Error.WriteLine($"Yaeger: debug dump is incomplete: {problem}");
             Console.WriteLine($"Yaeger: debug dump written to {fullPath}");
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex)
+            when (crash is not null || ex is IOException or UnauthorizedAccessException)
         {
-            // An unwritable folder shouldn't end the session someone is trying to debug.
+            // An unwritable folder shouldn't end the session someone is trying to debug, and nothing
+            // that fails here may hide the crash being reported.
             Console.Error.WriteLine($"Yaeger: debug dump to {fullPath} failed: {ex.Message}");
         }
     }
 
     private string DescribeRuntime()
     {
-        var gl = _window.Gl;
-        var size = _window.Size;
-        return new JsonObject
+        var description = new JsonObject
         {
             ["capturedAtUtc"] = DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture),
             ["frame"] = _frame,
             ["elapsedSeconds"] = _elapsedSeconds,
             ["lastFrameSeconds"] = _lastFrameSeconds,
-            ["window"] = new JsonObject
+            // The render systems draw through the first camera found, so with several cameras this
+            // says which one the screenshot was taken through.
+            ["activeCamera2D"] = FindFirstEntity<Camera2D>(),
+            ["activeCamera3D"] = FindFirstEntity<Camera3D>(),
+            ["audioSilent"] = _window.AudioContext.IsSilent,
+            ["runtime"] = RuntimeInformation.FrameworkDescription,
+            ["os"] = RuntimeInformation.OSDescription,
+        };
+
+        if (CanUseWindow)
+        {
+            var gl = _window.Gl;
+            var size = _window.Size;
+            description["window"] = new JsonObject
             {
                 ["title"] = _window.Title,
                 ["width"] = size.X,
                 ["height"] = size.Y,
                 ["pixelRatio"] = _window.PixelRatio,
-            },
-            // The render systems draw through the first camera found, so with several cameras this
-            // says which one the screenshot was taken through.
-            ["activeCamera2D"] = FindFirstEntity<Camera2D>(),
-            ["activeCamera3D"] = FindFirstEntity<Camera3D>(),
-            ["openGl"] = new JsonObject
+            };
+            description["openGl"] = new JsonObject
             {
                 ["vendor"] = gl.GetStringS(StringName.Vendor),
                 ["renderer"] = gl.GetStringS(StringName.Renderer),
                 ["version"] = gl.GetStringS(StringName.Version),
                 ["pendingError"] = gl.GetError().ToString(),
-            },
-            ["audioSilent"] = _window.AudioContext.IsSilent,
-            ["runtime"] = RuntimeInformation.FrameworkDescription,
-            ["os"] = RuntimeInformation.OSDescription,
-        }.ToJsonString(JsonOptions);
+            };
+        }
+
+        return description.ToJsonString(JsonOptions);
     }
 
     private int? FindFirstEntity<T>()
@@ -194,26 +244,39 @@ public sealed class DebugDump
         return null;
     }
 
-    private string DescribeDump(List<string> problems)
+    private string DescribeDump(List<string> problems, object? crash)
     {
         var summary = new StringBuilder();
         summary.AppendLine("# Yaeger debug dump").AppendLine();
         summary.AppendLine(
             CultureInfo.InvariantCulture,
-            $"Frame {_frame}, {_elapsedSeconds:F2} s after start, {_world.Entities.Count()} entities."
+            $"{(crash is null ? "Frame" : "Crashed after frame")} {_frame}, {_elapsedSeconds:F2} s after start, {_world.Entities.Count()} entities."
         );
         summary.AppendLine();
-        summary.AppendLine("- `screenshot.png`: the frame as drawn");
+        summary.AppendLine(
+            crash is null
+                ? "- `screenshot.png`: the frame as drawn"
+                : "- `screenshot.png`: what was in the window's buffer; may be half drawn or an earlier frame"
+        );
         summary.AppendLine(
             "- `world.json`: every entity and component, one entity per line; search for `\"id\":5,` or a tag"
         );
         summary.AppendLine("- `diagnostics.json`: frame timing, window, active cameras, OpenGL");
 
+        if (crash is not null)
+        {
+            summary.AppendLine().AppendLine("## Crash").AppendLine();
+            summary.AppendLine("```").AppendLine(crash.ToString()).AppendLine("```");
+        }
+
         AppendSection("Possible problems", WorldInspection.FindProblems(_world));
-        AppendSection(
-            "In view",
-            WorldInspection.DescribeView(_world, ((IViewport)_window).AspectRatio)
-        );
+        if (CanUseWindow)
+        {
+            AppendSection(
+                "In view",
+                WorldInspection.DescribeView(_world, ((IViewport)_window).AspectRatio)
+            );
+        }
         AppendSection("Parts that could not be written", problems);
         return summary.ToString();
 

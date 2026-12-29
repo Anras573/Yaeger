@@ -56,6 +56,10 @@ Console.WriteLine(
 
 using var window = Window.Create();
 var world = new World();
+
+// F9 writes a debug dump (screenshot + world state), as does a crash; YAEGER_DUMP does it unattended.
+// Constructed first so that it also covers a crash during setup. See docs/debug-dumps.md.
+var debugDump = new DebugDump(window, world);
 using var meshRegistry = new GpuMeshRegistry(window.Gl);
 using var textures = new TextureManager(window.Gl, global::Yaeger.Platform.TextureSampling.Tiled);
 
@@ -443,9 +447,6 @@ Console.WriteLine(
 Keyboard.AddKeyDown(Keys.Escape, window.Close);
 Keyboard.AddKeyDown(Keys.F1, inspector.Toggle);
 
-// F9 writes a debug dump (screenshot + world state); YAEGER_DUMP does it unattended. See
-// docs/debug-dumps.md.
-var debugDump = new DebugDump(window, world);
 Keyboard.AddKeyDown(Keys.F9, debugDump.Request);
 Keyboard.AddKeyDown(
     Keys.B,
