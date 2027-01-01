@@ -1,5 +1,6 @@
 using System.Numerics;
 using Silk.NET.OpenGL;
+using Yaeger.Diagnostics;
 using Yaeger.Graphics;
 
 namespace Yaeger.Rendering;
@@ -183,6 +184,9 @@ public sealed partial class Renderer3D
         _gl.DrawArraysInstanced(PrimitiveType.Triangles, 0, 6, (uint)instances.Length);
         _gl.BindVertexArray(0);
         DrawCallCount++;
+        DrawCallLog.Record(
+            new DrawCall("Renderer3D (particles)", 2, instances.Length, texturePath)
+        );
 
         _particleShader.Unbind();
     }

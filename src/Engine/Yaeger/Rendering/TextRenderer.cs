@@ -1,6 +1,7 @@
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using Silk.NET.OpenGL;
+using Yaeger.Diagnostics;
 using Yaeger.Font;
 using Yaeger.Graphics;
 using Yaeger.Platform;
@@ -300,6 +301,7 @@ public class TextRenderer : ITextRenderSurface, IDisposable
             DrawElementsType.UnsignedInt,
             null
         );
+        DrawCallLog.Record(new DrawCall(nameof(TextRenderer), _quadCount * 2));
 
         _vao.Unbind();
         _textShader.Unbind();
@@ -312,7 +314,7 @@ public class TextRenderer : ITextRenderSurface, IDisposable
         var error = _gl.GetError();
         if (error != GLEnum.NoError)
         {
-            Console.WriteLine($"OpenGL error after {context}: {error}");
+            Console.Error.WriteLine($"OpenGL error after {context}: {error}");
         }
     }
 

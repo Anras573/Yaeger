@@ -1,5 +1,6 @@
 using System.Numerics;
 using Silk.NET.OpenGL;
+using Yaeger.Diagnostics;
 
 namespace Yaeger.Rendering;
 
@@ -80,6 +81,7 @@ public sealed class SkyboxRenderer : IDisposable
 
             _gl.BindVertexArray(_vao);
             _gl.DrawArrays(PrimitiveType.Triangles, 0, 36);
+            DrawCallLog.Record(new DrawCall(nameof(SkyboxRenderer), 12));
             _gl.BindVertexArray(0);
 
             cubemap.Unbind(TextureUnit.Texture0);

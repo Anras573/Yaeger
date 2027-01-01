@@ -1,5 +1,6 @@
 using System.Numerics;
 using Silk.NET.OpenGL;
+using Yaeger.Diagnostics;
 using Yaeger.Graphics;
 
 namespace Yaeger.Rendering;
@@ -254,6 +255,9 @@ public sealed class ShadowMapRenderer : IDisposable
         _shader.SetUniformMatrix4("uModel", model);
         mesh.Draw();
         DrawCallCount++;
+        DrawCallLog.Record(
+            new DrawCall(nameof(ShadowMapRenderer), mesh.TriangleCount, MeshId: mesh.Id)
+        );
     }
 
     /// <summary>
@@ -271,6 +275,9 @@ public sealed class ShadowMapRenderer : IDisposable
         _shader.SetUniformMatrix4("uModel", model);
         mesh.Draw();
         DrawCallCount++;
+        DrawCallLog.Record(
+            new DrawCall(nameof(ShadowMapRenderer), mesh.TriangleCount, MeshId: mesh.Id)
+        );
     }
 
     /// <summary>
@@ -293,6 +300,14 @@ public sealed class ShadowMapRenderer : IDisposable
 
         mesh.DrawInstanced(_instanceScratch.AsSpan(0, models.Length));
         DrawCallCount++;
+        DrawCallLog.Record(
+            new DrawCall(
+                nameof(ShadowMapRenderer),
+                mesh.TriangleCount,
+                models.Length,
+                MeshId: mesh.Id
+            )
+        );
     }
 
     private int[]? _boneCountScratch;
@@ -365,6 +380,9 @@ public sealed class ShadowMapRenderer : IDisposable
             _paletteOffsetScratch.AsSpan(0, count)
         );
         DrawCallCount++;
+        DrawCallLog.Record(
+            new DrawCall(nameof(ShadowMapRenderer), mesh.TriangleCount, count, MeshId: mesh.Id)
+        );
     }
 
     /// <summary>

@@ -10,6 +10,14 @@ namespace Yaeger.Physics.Systems;
 /// </summary>
 public class CollisionResolutionSystem(World world)
 {
+    private readonly List<ContactOutcome> _outcomes = [];
+
+    /// <summary>
+    /// What the last <see cref="Resolve"/> did with each manifold, in the same order. Recorded
+    /// because it can't be worked out afterwards: it depends on velocities that resolving changes.
+    /// </summary>
+    internal IReadOnlyList<ContactOutcome> Outcomes => _outcomes;
+
     /// <summary>
     /// Percentage of penetration to correct per frame (0.2 - 0.8 typical). Prevents jitter.
     /// </summary>
@@ -37,31 +45,32 @@ public class CollisionResolutionSystem(World world)
         IReadOnlySet<Entity>? droppingThroughEntities = null
     )
     {
+        _outcomes.Clear();
         // Indexed loop: foreach over an IReadOnlyList would box an enumerator every step.
         for (var i = 0; i < manifolds.Count; i++)
         {
-            ResolveManifold(manifolds[i], droppingThroughEntities);
+            _outcomes.Add(ResolveManifold(manifolds[i], droppingThroughEntities));
         }
     }
 
-    private void ResolveManifold(
+    private ContactOutcome ResolveManifold(
         CollisionManifold manifold,
         IReadOnlySet<Entity>? droppingThroughEntities
     )
     {
         // Triggers/sensors are reported (manifold + OnCollision) but never physically resolved.
         if (manifold.IsTrigger)
-            return;
+            return ContactOutcome.Trigger;
 
         // One-way platforms are reported (manifold + OnCollision) but only resolved when the
         // other body approaches from the platform's solid side while not moving against it.
         if (ShouldSkipOneWayPlatform(manifold, droppingThroughEntities))
-            return;
+            return ContactOutcome.PassedOneWay;
 
         // Ensure Normal is a unit vector; skip degenerate manifolds
         var normalLenSq = manifold.Normal.LengthSquared();
         if (normalLenSq < 1e-10f)
-            return;
+            return ContactOutcome.InvalidNormal;
         if (MathF.Abs(normalLenSq - 1.0f) > 1e-4f)
             manifold.Normal = manifold.Normal / MathF.Sqrt(normalLenSq);
 
@@ -76,14 +85,14 @@ public class CollisionResolutionSystem(World world)
 
         // Skip if both are static or kinematic (nothing to resolve)
         if (bodyA.Type != BodyType.Dynamic && bodyB.Type != BodyType.Dynamic)
-            return;
+            return ContactOutcome.NoDynamicBody;
 
         var inverseMassA = bodyA.Type == BodyType.Dynamic ? bodyA.InverseMass : 0.0f;
         var inverseMassB = bodyB.Type == BodyType.Dynamic ? bodyB.InverseMass : 0.0f;
         var inverseMassSum = inverseMassA + inverseMassB;
 
         if (inverseMassSum <= 0)
-            return;
+            return ContactOutcome.NoDynamicBody;
 
         // Get velocities
         world.TryGetComponent<Velocity2D>(manifold.EntityA, out var velocityA);
@@ -114,7 +123,7 @@ public class CollisionResolutionSystem(World world)
                 inverseMassB,
                 inverseMassSum
             );
-            return;
+            return ContactOutcome.Resolved;
         }
 
         // Calculate impulse magnitude
@@ -158,6 +167,7 @@ public class CollisionResolutionSystem(World world)
             inverseMassB,
             inverseMassSum
         );
+        return ContactOutcome.Resolved;
     }
 
     /// <summary>

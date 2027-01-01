@@ -1,4 +1,5 @@
 using Silk.NET.OpenGL;
+using Yaeger.Diagnostics;
 
 namespace Yaeger.Rendering;
 
@@ -41,6 +42,9 @@ public sealed class FullscreenQuad : IDisposable
     private readonly GL _gl;
     private readonly uint _vao;
     private readonly uint _vbo;
+
+    /// <summary>What is drawing with the quad, which a debug dump lists its draw calls under.</summary>
+    internal string UserName { get; set; } = nameof(FullscreenQuad);
 
     public unsafe FullscreenQuad(GL gl)
     {
@@ -87,6 +91,7 @@ public sealed class FullscreenQuad : IDisposable
     {
         _gl.BindVertexArray(_vao);
         _gl.DrawArrays(PrimitiveType.Triangles, 0, 6);
+        DrawCallLog.Record(new DrawCall(UserName, 2));
         _gl.BindVertexArray(0);
     }
 

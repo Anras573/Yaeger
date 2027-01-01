@@ -2,6 +2,7 @@ using System.Numerics;
 using Platformer.Components;
 using Platformer.Systems;
 using Yaeger.Audio;
+using Yaeger.Diagnostics;
 using Yaeger.ECS;
 using Yaeger.ECS.Serializers;
 using Yaeger.Font;
@@ -32,6 +33,10 @@ using Yaeger.Windowing;
 using var window = Window.Create();
 var world = new World();
 
+// F9 writes a debug dump (screenshot + world state), as does a crash; YAEGER_DUMP does it unattended.
+// Constructed first so that it also covers a crash during setup. See docs/debug-dumps.md.
+var debugDump = new DebugDump(window, world);
+
 var renderer = new Renderer(window);
 var fontManager = new FontManager();
 var textRenderer = new TextRenderer(window, fontManager);
@@ -42,6 +47,8 @@ var physicsWorld = new PhysicsWorld2D(world);
 var characterControllerGravity = new Vector2(0f, -30f);
 var characterControllerSystem = new CharacterControllerSystem(world, characterControllerGravity);
 var platformPathSystem = new PlatformPathSystem(world);
+debugDump.Physics = physicsWorld;
+debugDump.CharacterControllers = characterControllerSystem;
 var cameraFollowSystem = new CameraFollowSystem(world, window);
 var parallaxSystem = new ParallaxSystem(world);
 var animationSystem = new AnimationSystem(world);
@@ -445,12 +452,15 @@ Keyboard.AddKeyDown(
 Gamepad.AddButtonDown(GamepadButton.A, TryJump);
 Gamepad.AddButtonUp(GamepadButton.A, TryCutJump);
 
+Keyboard.AddKeyDown(Keys.F9, debugDump.Request);
+
 window.OnUpdate += Update;
-window.OnRender += _ =>
+window.OnRender += delta =>
 {
     renderSystem.Render();
     particleEffects.Render();
     gameFlow.Render();
+    debugDump.AfterRender(delta);
 };
 window.OnResize += size => gameFlow.Resize(size);
 window.OnClosing += () =>
@@ -465,6 +475,10 @@ window.OnClosing += () =>
     fontManager.Dispose();
     renderer.Dispose();
 };
+
+// --play skips the title screen, so an unattended run (see docs/debug-dumps.md) reaches the level.
+if (args.Contains("--play"))
+    gameFlow.StartGame();
 
 window.Run();
 return;

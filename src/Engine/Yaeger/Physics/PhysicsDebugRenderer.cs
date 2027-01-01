@@ -1,4 +1,5 @@
 using System.Numerics;
+using Yaeger.Diagnostics;
 using Yaeger.ECS;
 using Yaeger.Graphics;
 using Yaeger.Physics.Components;
@@ -168,6 +169,13 @@ public class PhysicsDebugRenderer : IDisposable
         }
 
         _gl.DrawArrays(Silk.NET.OpenGL.PrimitiveType.Lines, 0, (uint)_vertexCount);
+        DrawCallLog.Record(
+            new DrawCall(
+                nameof(PhysicsDebugRenderer),
+                _vertexCount / VerticesPerLine,
+                IsLines: true
+            )
+        );
 
         _vao.Unbind();
         _shader.Unbind();

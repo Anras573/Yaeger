@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using Silk.NET.OpenGL;
+using Yaeger.Diagnostics;
 using Yaeger.Graphics;
 
 namespace Yaeger.Rendering;
@@ -208,6 +209,7 @@ public sealed class ProceduralSkyRenderer : IDisposable
     {
         _gl.BindVertexArray(_vao);
         _gl.DrawArrays(PrimitiveType.Triangles, 0, 36);
+        DrawCallLog.Record(new DrawCall(nameof(ProceduralSkyRenderer), 12));
         _gl.BindVertexArray(0);
     }
 

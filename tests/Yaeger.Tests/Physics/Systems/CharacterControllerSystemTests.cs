@@ -785,4 +785,103 @@ public class CharacterControllerSystemTests
         );
         Assert.Equal(system.Contacts.Count, raised.Count);
     }
+
+    // ── Long frames ───────────────────────────────────────────────────────────
+
+    private static Entity CreateBox(World world, Vector2 position, BoxCollider2D collider)
+    {
+        var box = world.CreateEntity();
+        world.AddComponent(box, new Transform2D(position));
+        world.AddComponent(box, collider);
+        return box;
+    }
+
+    private static Entity CreatePlayer(World world, Vector2 position, Vector2 velocity)
+    {
+        var player = world.CreateEntity();
+        world.AddComponent(player, new Transform2D(position));
+        world.AddComponent(player, new Velocity2D(velocity));
+        world.AddComponent(player, new CharacterController2D(1, 1));
+        return player;
+    }
+
+    [Theory]
+    [InlineData(0.35f)]
+    [InlineData(1f)]
+    [InlineData(5f)]
+    public void Update_LongFrameWhileStanding_ShouldStayOnThinFloor(float deltaTime)
+    {
+        var world = new World();
+        CreateBox(world, Vector2.Zero, new BoxCollider2D(10, 0.1f));
+        var player = CreatePlayer(world, new Vector2(0, 0.55f), Vector2.Zero);
+        var system = new CharacterControllerSystem(world, new Vector2(0, -30));
+
+        system.Update(deltaTime);
+
+        Assert.Equal(0.55f, world.GetComponent<Transform2D>(player).Position.Y, 0.001f);
+        Assert.True(world.GetComponent<CharacterController2D>(player).IsGrounded);
+    }
+
+    [Fact]
+    public void Update_LongFrameWhileFalling_ShouldLandOnOneWayPlatform()
+    {
+        var world = new World();
+        CreateBox(world, Vector2.Zero, new BoxCollider2D(10, 0.1f) { OneWay = true });
+        var player = CreatePlayer(world, new Vector2(0, 3), new Vector2(0, -20));
+        var system = new CharacterControllerSystem(world, new Vector2(0, -30));
+
+        system.Update(0.5f);
+
+        Assert.Equal(0.55f, world.GetComponent<Transform2D>(player).Position.Y, 0.001f);
+    }
+
+    [Theory]
+    [InlineData(10f, 1f)]
+    [InlineData(-10f, 1f)]
+    [InlineData(500f, 1f / 60f)]
+    [InlineData(1_000_000f, 1f / 60f)]
+    public void Update_LongHorizontalMove_ShouldNotPassThroughThinWall(float speed, float deltaTime)
+    {
+        var world = new World();
+        CreateBox(world, new Vector2(3, 0), new BoxCollider2D(0.1f, 10));
+        CreateBox(world, new Vector2(-3, 0), new BoxCollider2D(0.1f, 10));
+        var player = CreatePlayer(world, Vector2.Zero, new Vector2(speed, 0));
+        var system = new CharacterControllerSystem(world, Vector2.Zero);
+
+        system.Update(deltaTime);
+
+        Assert.InRange(world.GetComponent<Transform2D>(player).Position.X, -2.451f, 2.451f);
+    }
+
+    [Fact]
+    public void Update_LongFrame_ShouldRaiseEachContactOnce()
+    {
+        var world = new World();
+        var floor = CreateBox(world, Vector2.Zero, new BoxCollider2D(100, 1));
+        var player = CreatePlayer(world, new Vector2(0, 1), new Vector2(10, 0));
+        var system = new CharacterControllerSystem(world, new Vector2(0, -30));
+        var raised = new List<CharacterControllerSystem.Contact>();
+        system.OnContact += raised.Add;
+
+        system.Update(1f);
+
+        var contact = Assert.Single(raised);
+        Assert.Equal(new CharacterControllerSystem.Contact(player, floor, Vector2.UnitY), contact);
+        Assert.Equal(10f, world.GetComponent<Transform2D>(player).Position.X, 0.01f);
+    }
+
+    [Fact]
+    public void Update_OrdinaryFrame_ShouldIntegrateInOneMove()
+    {
+        var world = new World();
+        var player = CreatePlayer(world, Vector2.Zero, new Vector2(6, 12));
+        var system = new CharacterControllerSystem(world, new Vector2(0, -30));
+
+        system.Update(1f / 60f);
+
+        // One semi-implicit step: velocity first (12 - 30/60 = 11.5), then position.
+        var position = world.GetComponent<Transform2D>(player).Position;
+        Assert.Equal(0.1f, position.X, 0.00001f);
+        Assert.Equal(11.5f / 60f, position.Y, 0.00001f);
+    }
 }

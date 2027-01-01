@@ -2,6 +2,7 @@ using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Silk.NET.OpenGL;
+using Yaeger.Diagnostics;
 using Yaeger.Platform;
 using Yaeger.Windowing;
 
@@ -238,6 +239,13 @@ public class Renderer : IRenderSurface, IDisposable
         texture.Bind();
         FillVertexBuffer(batch);
         DrawBatch(batch.Length);
+        DrawCallLog.Record(
+            new DrawCall(
+                nameof(Renderer),
+                batch.Length * 2,
+                Texture: _texturePaths.GetPath(textureId)
+            )
+        );
         texture.Unbind();
     }
 
@@ -286,7 +294,7 @@ public class Renderer : IRenderSurface, IDisposable
         var error = _gl.GetError();
         if (error != GLEnum.NoError)
         {
-            Console.WriteLine($"OpenGL error after {context}: {error}");
+            Console.Error.WriteLine($"OpenGL error after {context}: {error}");
         }
     }
 

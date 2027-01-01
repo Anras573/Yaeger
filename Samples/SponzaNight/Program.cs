@@ -3,6 +3,7 @@ using SponzaNight;
 using Yaeger;
 using Yaeger.Assets;
 using Yaeger.Audio;
+using Yaeger.Diagnostics;
 using Yaeger.ECS;
 using Yaeger.Graphics;
 using Yaeger.Input;
@@ -55,6 +56,10 @@ Console.WriteLine(
 
 using var window = Window.Create();
 var world = new World();
+
+// F9 writes a debug dump (screenshot + world state), as does a crash; YAEGER_DUMP does it unattended.
+// Constructed first so that it also covers a crash during setup. See docs/debug-dumps.md.
+var debugDump = new DebugDump(window, world);
 using var meshRegistry = new GpuMeshRegistry(window.Gl);
 using var textures = new TextureManager(window.Gl, global::Yaeger.Platform.TextureSampling.Tiled);
 
@@ -435,12 +440,14 @@ window.OnClosing += () =>
 
 Console.WriteLine("SponzaNight");
 Console.WriteLine(
-    "WASD move | Q/E up/down | right-drag look | F1 editor | Left/Right scrub time | "
+    "WASD move | Q/E up/down | right-drag look | F1 editor | F9 debug dump | Left/Right scrub time | "
         + "Space freeze/resume cycle | P/B/T post-fx | ESC exit"
 );
 
 Keyboard.AddKeyDown(Keys.Escape, window.Close);
 Keyboard.AddKeyDown(Keys.F1, inspector.Toggle);
+
+Keyboard.AddKeyDown(Keys.F9, debugDump.Request);
 Keyboard.AddKeyDown(
     Keys.B,
     () => Console.WriteLine($"Bloom {((bloom.Enabled = !bloom.Enabled) ? "ON" : "OFF")}")
@@ -540,6 +547,7 @@ window.OnRender += delta =>
         particleRenderSystem3D.Render();
     });
     inspector.Render(delta);
+    debugDump.AfterRender(delta);
 
     frameCount++;
     secondElapsed += delta;

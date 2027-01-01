@@ -200,6 +200,11 @@ public class World
     /// </summary>
     public IEnumerable<Entity> Entities => _entities;
 
+    internal bool IsAlive(Entity entity) => _entities.Contains(entity);
+
+    /// <summary>Every component store created so far, in creation order.</summary>
+    internal IReadOnlyList<IComponentStore> Stores => _storeList;
+
     /// <summary>
     /// Returns a reference to <paramref name="entity"/>'s <typeparamref name="T"/> so it can be
     /// modified in place instead of the copy / modify / <see cref="AddComponent{T}"/> round trip.
