@@ -12,6 +12,8 @@ public sealed class Window : IViewport, IDisposable
 {
     private readonly IWindow _innerWindow;
     private readonly IInputContext _inputContext;
+    private bool _isInFrame;
+    private bool _isCloseRequested;
 
     /// <summary>
     /// Gets the OpenGL context for this window.
@@ -151,8 +153,9 @@ public sealed class Window : IViewport, IDisposable
     }
 
     /// <summary>
-    /// Fires once, synchronously, while the GL context is still alive — after <see cref="Close"/>
-    /// is called (or the OS window is closed) but before the native window/context is torn down.
+    /// Fires once, while the GL context is still alive — at the end of the frame in which
+    /// <see cref="Close"/> is called (or when the OS window is closed), but before the native
+    /// window/context is torn down.
     /// Dispose any GL-owning object here (see <c>Samples/FeatureGallery/Scenes/TextRendering</c>) rather than via
     /// a top-level <c>using var</c> declared before <see cref="Run"/>: those dispose after
     /// <see cref="Run"/> returns, by which point the context is already gone and the first
@@ -176,10 +179,56 @@ public sealed class Window : IViewport, IDisposable
         // Invoke the Load event
         Load?.Invoke();
 
-        _innerWindow.Run();
+        // The same loop as Silk.NET's parameterless Run, with RunFrame added so that Close can wait
+        // for the frame to end.
+        _innerWindow.Run(RunFrame);
+        _innerWindow.DoEvents();
+        _innerWindow.Reset();
     }
 
-    public void Close() => _innerWindow.Close();
+    private void RunFrame()
+    {
+        // While a window is being resized, Silk.NET runs whole frames from inside DoEvents. Only the
+        // outer frame may close, because handlers further up the stack are still running.
+        var isOuterFrame = !_isInFrame;
+        _isInFrame = true;
+        try
+        {
+            _innerWindow.DoEvents();
+            if (!_innerWindow.IsClosing)
+                _innerWindow.DoUpdate();
+            if (!_innerWindow.IsClosing)
+                _innerWindow.DoRender();
+        }
+        finally
+        {
+            if (isOuterFrame)
+                _isInFrame = false;
+        }
+
+        if (isOuterFrame && _isCloseRequested)
+            CloseNow();
+    }
+
+    /// <summary>
+    /// Closes the window and ends <see cref="Run"/>. Called during a frame (from an update, render or
+    /// input handler), it takes effect once that frame has finished, so the rest of the frame can
+    /// still use what <see cref="OnClosing"/> disposes. Otherwise it closes immediately.
+    /// </summary>
+    public void Close()
+    {
+        if (_isInFrame)
+            _isCloseRequested = true;
+        else
+            CloseNow();
+    }
+
+    private void CloseNow()
+    {
+        // The OS may have closed the window in the same frame, and OnClosing must only fire once.
+        if (!_innerWindow.IsClosing)
+            _innerWindow.Close();
+    }
 
     public void Dispose()
     {
