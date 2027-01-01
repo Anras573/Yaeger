@@ -1,5 +1,6 @@
 using System.Numerics;
 using Silk.NET.OpenGL;
+using Yaeger.Diagnostics;
 using Yaeger.Graphics;
 
 namespace Yaeger.Rendering;
@@ -144,6 +145,9 @@ public sealed class PointShadowMapRenderer : IDisposable
         _shader.SetUniformMatrix4("uModel", model);
         mesh.Draw();
         DrawCallCount++;
+        DrawCallLog.Record(
+            new DrawCall(nameof(PointShadowMapRenderer), mesh.TriangleCount, MeshId: mesh.Id)
+        );
     }
 
     /// <summary>
@@ -159,6 +163,9 @@ public sealed class PointShadowMapRenderer : IDisposable
         _shader.SetUniformMatrix4("uModel", model);
         mesh.Draw();
         DrawCallCount++;
+        DrawCallLog.Record(
+            new DrawCall(nameof(PointShadowMapRenderer), mesh.TriangleCount, MeshId: mesh.Id)
+        );
     }
 
     /// <summary>
@@ -181,6 +188,14 @@ public sealed class PointShadowMapRenderer : IDisposable
 
         mesh.DrawInstanced(_instanceScratch.AsSpan(0, models.Length));
         DrawCallCount++;
+        DrawCallLog.Record(
+            new DrawCall(
+                nameof(PointShadowMapRenderer),
+                mesh.TriangleCount,
+                models.Length,
+                MeshId: mesh.Id
+            )
+        );
     }
 
     /// <summary>Ends the current face. Call after the last <see cref="Draw(GpuMesh, Matrix4x4)"/>/<see cref="DrawInstanced"/> for it.</summary>

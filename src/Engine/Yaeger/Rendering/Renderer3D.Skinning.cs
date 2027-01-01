@@ -1,5 +1,6 @@
 using System.Numerics;
 using Silk.NET.OpenGL;
+using Yaeger.Diagnostics;
 using Yaeger.Graphics;
 
 namespace Yaeger.Rendering;
@@ -189,7 +190,18 @@ public sealed partial class Renderer3D
         BindMaterial(material, textures);
 
         foreach (var (start, count) in chunks)
+        {
             DrawSkinnedChunk(mesh, models, bonePalettes, paletteOffsets, start, count);
+            DrawCallLog.Record(
+                new DrawCall(
+                    nameof(Renderer3D),
+                    mesh.TriangleCount,
+                    count,
+                    material.DiffuseTexturePath,
+                    mesh.Id
+                )
+            );
+        }
 
         _shader.Unbind();
     }

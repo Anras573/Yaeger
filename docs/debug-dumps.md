@@ -9,6 +9,7 @@ can debug from files instead of watching the window. It is native only.
 | `screenshot.png` | The frame as drawn, including UI and any open editor overlay |
 | `world.json` | Every entity and component, one entity per line |
 | `physics.json` | Contacts and ignored overlaps, when the dump is [given the physics systems](#reading-physicsjson) |
+| `draw-calls.json` | What the engine drew in the frame, in order |
 | `log.txt` | What the game printed to the console, each line with its UTC time and frame |
 | `diagnostics.json` | Frame number and timing, window, active cameras, OpenGL details and pending error |
 
@@ -89,6 +90,9 @@ particles are not counted, nor are meshes without `Aabb3D` bounds.
 
 **Latest errors printed** repeats up to ten different messages from `Console.Error`.
 
+**Draw calls** gives the total and each renderer's share. "Nothing was drawn" means either
+that the scene has nothing to draw or that no render system ran.
+
 **Physics** counts what `physics.json` lists.
 
 A missing texture file is not listed, because drawing it already throws an exception naming the file.
@@ -138,10 +142,27 @@ Only the moment of the dump counts: once something has fallen clear of the floor
 Dump earlier, for example with `YAEGER_DUMP=<dir>@frame:<n>`. If two things you expected to touch are missing,
 compare their positions and collider sizes in `world.json`.
 
+## Reading `draw-calls.json`
+
+```json
+{"renderer":"Renderer","texture":"Assets/tiles.png","triangles":412}
+{"renderer":"Renderer3D","mesh":3,"texture":"Assets/brick.png","triangles":1200,"instances":12}
+```
+
+- Each line is one OpenGL draw call, in the order it was made, so a later one can cover an earlier one.
+- `mesh` is the `MeshHandle` id in `world.json`. `texture` is empty for a flat colour; for 3D it is the
+  material's diffuse texture.
+- `triangles` (or `lines`) is per instance. Without `instances`, one copy was drawn.
+- 2D quads that share a texture are drawn together, so many calls alternating between the same few
+  textures mean that layers or entity order are breaking up the batches.
+- After a crash the list covers the crashed frame up to that point, or the frame before if nothing had
+  been drawn yet. `frame` says which.
+- The editor overlay's panels and OpenGL calls made by the game itself are not listed.
+
 ## Reading `log.txt`
 
 ```text
-11:13:08.133 frame 42 out| OpenGL error after Flush: InvalidOperation
+11:13:08.133 frame 42 err| OpenGL error after Flush: InvalidOperation
 ```
 
 - `out` and `err` tell `Console.Out` and `Console.Error` apart. Frame 0 covers setup and the first

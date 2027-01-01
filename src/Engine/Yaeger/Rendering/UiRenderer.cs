@@ -1,6 +1,7 @@
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using Silk.NET.OpenGL;
+using Yaeger.Diagnostics;
 using Yaeger.Graphics;
 using Yaeger.Windowing;
 
@@ -208,6 +209,7 @@ public class UiRenderer : IDisposable
             DrawElementsType.UnsignedInt,
             null
         );
+        DrawCallLog.Record(new DrawCall(nameof(UiRenderer), _quadCount * 2));
 
         _gl.BindVertexArray(0);
         _shader.Unbind();
@@ -220,7 +222,7 @@ public class UiRenderer : IDisposable
     {
         var error = _gl.GetError();
         if (error != GLEnum.NoError)
-            Console.WriteLine($"OpenGL error in UiRenderer.{context}: {error}");
+            Console.Error.WriteLine($"OpenGL error in UiRenderer.{context}: {error}");
     }
 
     public void Dispose()

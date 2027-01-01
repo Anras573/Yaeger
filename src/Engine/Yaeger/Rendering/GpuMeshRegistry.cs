@@ -17,7 +17,7 @@ public sealed class GpuMeshRegistry(GL gl) : IDisposable
     public MeshHandle Register(MeshData data)
     {
         var handle = new MeshHandle(_nextId++);
-        _meshes[handle.Id] = new GpuMesh(gl, data);
+        _meshes[handle.Id] = new GpuMesh(gl, data) { Id = handle.Id };
         return handle;
     }
 

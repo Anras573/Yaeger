@@ -1,5 +1,6 @@
 using System.Numerics;
 using Silk.NET.OpenGL;
+using Yaeger.Diagnostics;
 using Yaeger.Rendering;
 using Shader = Yaeger.Rendering.Shader;
 
@@ -122,6 +123,7 @@ public sealed class GizmoRenderer : IDisposable
         }
 
         _gl.DrawArrays(PrimitiveType.Lines, 0, (uint)(lineCount * VerticesPerLine));
+        DrawCallLog.Record(new DrawCall(nameof(GizmoRenderer), lineCount, IsLines: true));
 
         _gl.BindVertexArray(0);
         _shader.Unbind();

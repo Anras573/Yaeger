@@ -1,5 +1,6 @@
 using System.Numerics;
 using Silk.NET.OpenGL;
+using Yaeger.Diagnostics;
 using Yaeger.Graphics;
 
 namespace Yaeger.Rendering;
@@ -92,6 +93,14 @@ public sealed partial class Renderer3D
 
         mesh.Draw();
         DrawCallCount++;
+        DrawCallLog.Record(
+            new DrawCall(
+                nameof(Renderer3D),
+                mesh.TriangleCount,
+                Texture: material.DiffuseTexturePath,
+                MeshId: mesh.Id
+            )
+        );
 
         _shader.Unbind();
     }
@@ -150,6 +159,15 @@ public sealed partial class Renderer3D
 
         mesh.DrawInstanced(_instanceScratch.AsSpan(0, models.Length));
         DrawCallCount++;
+        DrawCallLog.Record(
+            new DrawCall(
+                nameof(Renderer3D),
+                mesh.TriangleCount,
+                models.Length,
+                Texture: material.DiffuseTexturePath,
+                MeshId: mesh.Id
+            )
+        );
 
         _shader.Unbind();
     }

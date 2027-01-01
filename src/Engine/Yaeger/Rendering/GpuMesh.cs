@@ -31,6 +31,11 @@ public sealed class GpuMesh : IDisposable
     private int _paletteOffsetCapacity;
     private bool _hasPaletteOffsetBuffer;
 
+    /// <summary>The id of this mesh's handle, or 0 if it is not registered. For debug dumps.</summary>
+    internal int Id { get; init; }
+
+    internal int TriangleCount => (int)_indexCount / 3;
+
     public unsafe GpuMesh(GL gl, MeshData data)
     {
         _gl = gl;

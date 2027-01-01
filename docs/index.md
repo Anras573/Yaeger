@@ -30,7 +30,7 @@ Yaeger is a modular, experimental 2D/3D game engine written in C#. It provides a
 - **UI system** — ECS-based screen-space panels, buttons, and labels ([ui.md](ui.md))
 - **Input handling** (keyboard, mouse, gamepad — native only for now; `IInputState.IsMouseInside` reports whether the pointer is over the window/canvas on native and browser)
 - **Editor overlay** — in-game ImGui inspector for live entity/component editing ([editor.md](editor.md))
-- **Debug dumps** — a screenshot plus every entity and component written to a folder, by hotkey, unattended or on a crash, for debugging by a person or a coding agent ([debug-dumps.md](debug-dumps.md))
+- **Debug dumps** — a screenshot, every entity and component, and the frame's draw calls written to a folder, by hotkey, unattended or on a crash, for debugging by a person or a coding agent ([debug-dumps.md](debug-dumps.md))
 - **Asset hot-reload** — opt-in, dev-time watcher that re-uploads changed textures and re-instantiates changed scenes without restarting ([asset-hot-reload.md](asset-hot-reload.md))
 - Extensible component and system design
 

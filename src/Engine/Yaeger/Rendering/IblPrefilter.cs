@@ -1,5 +1,6 @@
 using System.Numerics;
 using Silk.NET.OpenGL;
+using Yaeger.Diagnostics;
 
 namespace Yaeger.Rendering;
 
@@ -396,6 +397,7 @@ public sealed class IblPrefilter : IDisposable
         _brdfLutShader.Bind();
         _gl.BindVertexArray(_quadVao);
         _gl.DrawArrays(PrimitiveType.Triangles, 0, 6);
+        DrawCallLog.Record(new DrawCall(nameof(IblPrefilter), 2));
         _gl.BindVertexArray(0);
         _brdfLutShader.Unbind();
 
@@ -415,6 +417,7 @@ public sealed class IblPrefilter : IDisposable
     {
         _gl.BindVertexArray(_cubeVao);
         _gl.DrawArrays(PrimitiveType.Triangles, 0, 36);
+        DrawCallLog.Record(new DrawCall(nameof(IblPrefilter), 12));
         _gl.BindVertexArray(0);
     }
 

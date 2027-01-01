@@ -43,6 +43,7 @@ public sealed class DebugDump
     private readonly string _outputDirectory;
     private readonly int _windowThreadId = Environment.CurrentManagedThreadId;
     private readonly ConsoleLog _log;
+    private readonly DrawCallLog _drawCalls;
     private bool _isClosing;
     private DebugDumpSchedule? _schedule;
     private bool _isRequested;
@@ -71,6 +72,7 @@ public sealed class DebugDump
         );
 
         _log = ConsoleLog.Attach();
+        _drawCalls = DrawCallLog.Attach();
         _window.OnClosing += () => _isClosing = true;
         // Raised where the exception was thrown, before any using or finally block has run, so the
         // world and window are still as the crash left them.
@@ -104,8 +106,9 @@ public sealed class DebugDump
         _elapsedSeconds += deltaSeconds;
         _lastFrameSeconds = deltaSeconds;
         WriteDueDumps();
-        // What is printed from here on belongs to the next frame.
+        // What is printed or drawn from here on belongs to the next frame.
         _log.Frame = _frame + 1;
+        _drawCalls.EndFrame();
     }
 
     private void WriteDueDumps()
@@ -144,6 +147,10 @@ public sealed class DebugDump
         WritePart("diagnostics.json", path => File.WriteAllText(path, DescribeRuntime()));
         WritePart("log.txt", path => File.WriteAllText(path, _log.Serialize()));
         WritePart("world.json", path => File.WriteAllText(path, WorldDump.Serialize(_world)));
+        WritePart(
+            "draw-calls.json",
+            path => File.WriteAllText(path, _drawCalls.Serialize(crash is not null))
+        );
         PhysicsInspection? physics = null;
         // Goes through WritePart even without physics, so that an earlier dump's file is removed.
         WritePart(
@@ -305,6 +312,7 @@ public sealed class DebugDump
                 "- `physics.json`: contacts of the last physics update, and overlaps without one"
             );
         }
+        summary.AppendLine("- `draw-calls.json`: what the engine drew, in order");
         summary.AppendLine("- `log.txt`: console output, each line with its UTC time and frame");
         summary.AppendLine("- `diagnostics.json`: frame timing, window, active cameras, OpenGL");
 
@@ -324,6 +332,7 @@ public sealed class DebugDump
         }
         if (physics is not null)
             AppendSection("Physics", physics.Summarize());
+        AppendSection("Draw calls", _drawCalls.Summarize(crash is not null));
         AppendSection("Latest errors printed", _log.GetLatestErrors(MaxErrorsInSummary));
         AppendSection("Parts that could not be written", problems);
         return summary.ToString();

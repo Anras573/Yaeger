@@ -153,7 +153,9 @@ public sealed class PostProcessStack : IDisposable
                     ? 0u
                     : ResolveTarget(pass.Destination).Fbo;
 
-            Effects[pass.EffectIndex].Apply(sourceTexture, destinationFbo, _width, _height, _quad);
+            var effect = Effects[pass.EffectIndex];
+            _quad.UserName = effect.GetType().Name;
+            effect.Apply(sourceTexture, destinationFbo, _width, _height, _quad);
         }
     }
 
@@ -169,6 +171,7 @@ public sealed class PostProcessStack : IDisposable
         _gl.ActiveTexture(TextureUnit.Texture0);
         _gl.BindTexture(TextureTarget.Texture2D, sourceTexture);
         _blitShader.SetUniformInt("uSource", 0);
+        _quad.UserName = nameof(PostProcessStack);
         _quad.Draw();
         _gl.BindTexture(TextureTarget.Texture2D, 0);
         _blitShader.Unbind();
