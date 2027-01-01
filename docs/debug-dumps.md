@@ -9,6 +9,7 @@ can debug from files instead of watching the window. It is native only.
 | `screenshot.png` | The frame as drawn, including UI and any open editor overlay |
 | `world.json` | Every entity and component, one entity per line |
 | `physics.json` | Contacts and ignored overlaps, when the dump is [given the physics systems](#reading-physicsjson) |
+| `log.txt` | What the game printed to the console, each line with its UTC time and frame |
 | `diagnostics.json` | Frame number and timing, window, active cameras, OpenGL details and pending error |
 
 ## Wiring it up
@@ -86,6 +87,8 @@ They are hints: a game may do any of these on purpose. The section is left out w
 **In view** counts the drawn entities the active camera can see and names the others. Text, UI and
 particles are not counted, nor are meshes without `Aabb3D` bounds.
 
+**Latest errors printed** repeats up to ten different messages from `Console.Error`.
+
 **Physics** counts what `physics.json` lists.
 
 A missing texture file is not listed, because drawing it already throws an exception naming the file.
@@ -134,6 +137,22 @@ a test. It is for reading only; use [`SceneSaver`](scenes.md) for files you want
 Only the moment of the dump counts: once something has fallen clear of the floor, they no longer overlap.
 Dump earlier, for example with `YAEGER_DUMP=<dir>@frame:<n>`. If two things you expected to touch are missing,
 compare their positions and collider sizes in `world.json`.
+
+## Reading `log.txt`
+
+```text
+11:13:08.133 frame 42 out| OpenGL error after Flush: InvalidOperation
+```
+
+- `out` and `err` tell `Console.Out` and `Console.Error` apart. Frame 0 covers setup and the first
+  frame; later numbers match `diagnostics.json`.
+- The first 500 and last 1,500 lines are kept, so a message printed every frame can't push out the
+  startup ones.
+- Recording starts when `DebugDump` is constructed, and stops if the game then replaces the writers with
+  `Console.SetOut` or `Console.SetError`. Anything printed earlier is missing,
+  including the "audio unavailable" warning from `Window.Create`; see `audioSilent` in
+  `diagnostics.json` for that.
+- Output from native code, such as graphics or audio drivers, bypasses `Console` and is missing too.
 
 ## Limits
 

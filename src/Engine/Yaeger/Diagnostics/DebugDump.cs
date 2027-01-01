@@ -24,11 +24,13 @@ namespace Yaeger.Diagnostics;
 /// <see cref="Request"/>. Setting the <c>YAEGER_DUMP</c> environment variable to
 /// <c>&lt;directory&gt;</c> or <c>&lt;directory&gt;@frame:&lt;n&gt;</c> dumps that frame (default
 /// 60) straight into the directory and then closes the window. An unhandled exception writes a dump
-/// too, from construction onwards, so construct this early. See docs/debug-dumps.md.
+/// too. Crashes and console output are only recorded from construction onwards, so construct this
+/// early. See docs/debug-dumps.md.
 /// </remarks>
 public sealed class DebugDump
 {
     private const string EnvironmentVariable = "YAEGER_DUMP";
+    private const int MaxErrorsInSummary = 10;
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -40,6 +42,7 @@ public sealed class DebugDump
     private readonly World _world;
     private readonly string _outputDirectory;
     private readonly int _windowThreadId = Environment.CurrentManagedThreadId;
+    private readonly ConsoleLog _log;
     private bool _isClosing;
     private DebugDumpSchedule? _schedule;
     private bool _isRequested;
@@ -67,6 +70,7 @@ public sealed class DebugDump
             Environment.GetEnvironmentVariable(EnvironmentVariable)
         );
 
+        _log = ConsoleLog.Attach();
         _window.OnClosing += () => _isClosing = true;
         // Raised where the exception was thrown, before any using or finally block has run, so the
         // world and window are still as the crash left them.
@@ -99,7 +103,13 @@ public sealed class DebugDump
         _frame++;
         _elapsedSeconds += deltaSeconds;
         _lastFrameSeconds = deltaSeconds;
+        WriteDueDumps();
+        // What is printed from here on belongs to the next frame.
+        _log.Frame = _frame + 1;
+    }
 
+    private void WriteDueDumps()
+    {
         if (_isRequested)
         {
             _isRequested = false;
@@ -132,6 +142,7 @@ public sealed class DebugDump
         var problems = new List<string>();
         // Diagnostics go first so the pending OpenGL error is the game's, not the screenshot's.
         WritePart("diagnostics.json", path => File.WriteAllText(path, DescribeRuntime()));
+        WritePart("log.txt", path => File.WriteAllText(path, _log.Serialize()));
         WritePart("world.json", path => File.WriteAllText(path, WorldDump.Serialize(_world)));
         PhysicsInspection? physics = null;
         // Goes through WritePart even without physics, so that an earlier dump's file is removed.
@@ -294,6 +305,7 @@ public sealed class DebugDump
                 "- `physics.json`: contacts of the last physics update, and overlaps without one"
             );
         }
+        summary.AppendLine("- `log.txt`: console output, each line with its UTC time and frame");
         summary.AppendLine("- `diagnostics.json`: frame timing, window, active cameras, OpenGL");
 
         if (crash is not null)
@@ -312,6 +324,7 @@ public sealed class DebugDump
         }
         if (physics is not null)
             AppendSection("Physics", physics.Summarize());
+        AppendSection("Latest errors printed", _log.GetLatestErrors(MaxErrorsInSummary));
         AppendSection("Parts that could not be written", problems);
         return summary.ToString();
 
