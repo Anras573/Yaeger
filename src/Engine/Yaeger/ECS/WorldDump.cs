@@ -29,7 +29,7 @@ public static class WorldDump
     private const int MaxValuesPerComponent = 4000;
 
     // Relaxed escaping keeps placeholders such as "<World>" readable; the output is never HTML.
-    private static readonly JsonSerializerOptions JsonOptions = new()
+    internal static readonly JsonSerializerOptions JsonOptions = new()
     {
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     };
@@ -108,6 +108,32 @@ public static class WorldDump
         return result;
     }
 
+    internal static JsonObject WriteEntity(World world, Entity entity)
+    {
+        var result = new JsonObject { ["entity"] = entity.Id };
+        if (world.TryGetTag(entity, out var tag))
+            result["tag"] = tag;
+        // A reference to a destroyed entity is a common bug and invisible from the id alone.
+        // Id 0 is default(Entity), i.e. "no entity".
+        if (entity.Id != 0 && !world.IsAlive(entity))
+            result["destroyed"] = true;
+        return result;
+    }
+
+    internal static JsonArray WriteVector(Vector2 value) => WriteFloats(value.X, value.Y);
+
+    private static JsonArray WriteFloats(params ReadOnlySpan<float> values)
+    {
+        var result = new JsonArray();
+        foreach (var value in values)
+            result.Add(WriteFloat(value));
+        return result;
+    }
+
+    // JSON has no NaN or infinity, and those are exactly the values worth seeing.
+    internal static JsonNode WriteFloat(float value) =>
+        float.IsFinite(value) ? value : value.ToString(CultureInfo.InvariantCulture);
+
     private static string GetComponentName(
         IComponentStore store,
         IReadOnlyList<IComponentStore> allStores
@@ -149,9 +175,9 @@ public static class WorldDump
                 case Enum or char or nint or nuint:
                     return value.ToString();
                 case Entity entity:
-                    return WriteEntity(entity);
+                    return WriteEntity(world, entity);
                 case Vector2 v:
-                    return WriteFloats(v.X, v.Y);
+                    return WriteVector(v);
                 case Vector3 v:
                     return WriteFloats(v.X, v.Y, v.Z);
                 case Vector4 v:
@@ -254,30 +280,6 @@ public static class WorldDump
             count <= MaxCollectionElements
                 ? firstElements
                 : new JsonObject { ["count"] = count, ["first"] = firstElements };
-
-        private JsonObject WriteEntity(Entity entity)
-        {
-            var result = new JsonObject { ["entity"] = entity.Id };
-            if (world.TryGetTag(entity, out var tag))
-                result["tag"] = tag;
-            // A reference to a destroyed entity is a common bug and invisible from the id alone.
-            // Id 0 is default(Entity), i.e. "no entity".
-            if (entity.Id != 0 && !world.IsAlive(entity))
-                result["destroyed"] = true;
-            return result;
-        }
-
-        private static JsonArray WriteFloats(params ReadOnlySpan<float> values)
-        {
-            var result = new JsonArray();
-            foreach (var value in values)
-                result.Add(WriteFloat(value));
-            return result;
-        }
-
-        // JSON has no NaN or infinity, and those are exactly the values worth seeing.
-        private static JsonNode WriteFloat(float value) =>
-            float.IsFinite(value) ? value : value.ToString(CultureInfo.InvariantCulture);
 
         private static bool IsOpaque(Type type) =>
             type.Namespace is { } name

@@ -99,6 +99,9 @@ public class PhysicsWorld2D : IUpdateSystem
     /// </summary>
     public IReadOnlyList<CollisionManifold> Manifolds => _collisionDetectionSystem.Manifolds;
 
+    /// <summary>What the last step did with each of <see cref="Manifolds"/>, in the same order.</summary>
+    internal IReadOnlyList<ContactOutcome> ContactOutcomes => _collisionResolutionSystem.Outcomes;
+
     /// <summary>
     /// Creates a new 2D physics world with the specified gravity and broadphase cell size.
     /// </summary>

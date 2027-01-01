@@ -7,6 +7,8 @@ using System.Text.Json.Nodes;
 using Silk.NET.OpenGL;
 using Yaeger.ECS;
 using Yaeger.Graphics;
+using Yaeger.Physics;
+using Yaeger.Physics.Systems;
 using Yaeger.Platform;
 using Yaeger.Rendering;
 using Yaeger.Windowing;
@@ -73,6 +75,16 @@ public sealed class DebugDump
     }
 
     /// <summary>
+    /// The game's physics world, if it has one. Set it, or <see cref="CharacterControllers"/>, to
+    /// include <c>physics.json</c>: every contact of the last step and what was done with it, and the
+    /// pairs that overlap without one.
+    /// </summary>
+    public PhysicsWorld2D? Physics { get; set; }
+
+    /// <summary>The game's character controllers, if it has any. See <see cref="Physics"/>.</summary>
+    public CharacterControllerSystem? CharacterControllers { get; set; }
+
+    /// <summary>
     /// Asks for a dump of the current frame. It is written by the next <see cref="AfterRender"/>,
     /// because the framebuffer is only complete once the frame has been drawn.
     /// </summary>
@@ -121,9 +133,24 @@ public sealed class DebugDump
         // Diagnostics go first so the pending OpenGL error is the game's, not the screenshot's.
         WritePart("diagnostics.json", path => File.WriteAllText(path, DescribeRuntime()));
         WritePart("world.json", path => File.WriteAllText(path, WorldDump.Serialize(_world)));
+        PhysicsInspection? physics = null;
+        // Goes through WritePart even without physics, so that an earlier dump's file is removed.
+        WritePart(
+            "physics.json",
+            path =>
+            {
+                if (Physics is null && CharacterControllers is null)
+                    return;
+                physics = new PhysicsInspection(_world, Physics, CharacterControllers);
+                File.WriteAllText(path, physics.Serialize());
+            }
+        );
         WritePart("screenshot.png", path => SaveScreenshot(path, crash is not null));
         // Last, because it lists what went wrong with the others.
-        WritePart("summary.md", path => File.WriteAllText(path, DescribeDump(problems, crash)));
+        WritePart(
+            "summary.md",
+            path => File.WriteAllText(path, DescribeDump(problems, physics, crash))
+        );
         return problems;
 
         void WritePart(string fileName, Action<string> write)
@@ -244,7 +271,7 @@ public sealed class DebugDump
         return null;
     }
 
-    private string DescribeDump(List<string> problems, object? crash)
+    private string DescribeDump(List<string> problems, PhysicsInspection? physics, object? crash)
     {
         var summary = new StringBuilder();
         summary.AppendLine("# Yaeger debug dump").AppendLine();
@@ -261,6 +288,12 @@ public sealed class DebugDump
         summary.AppendLine(
             "- `world.json`: every entity and component, one entity per line; search for `\"id\":5,` or a tag"
         );
+        if (physics is not null)
+        {
+            summary.AppendLine(
+                "- `physics.json`: contacts of the last physics update, and overlaps without one"
+            );
+        }
         summary.AppendLine("- `diagnostics.json`: frame timing, window, active cameras, OpenGL");
 
         if (crash is not null)
@@ -277,6 +310,8 @@ public sealed class DebugDump
                 WorldInspection.DescribeView(_world, ((IViewport)_window).AspectRatio)
             );
         }
+        if (physics is not null)
+            AppendSection("Physics", physics.Summarize());
         AppendSection("Parts that could not be written", problems);
         return summary.ToString();
 

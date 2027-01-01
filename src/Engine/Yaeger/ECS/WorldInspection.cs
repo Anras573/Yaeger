@@ -75,6 +75,24 @@ internal static class WorldInspection
         Report("MeshHandle without a Material3D is never drawn", Without<MeshHandle, Material3D>());
 
         Report(
+            "collider without a Transform2D never collides",
+            Without<BoxCollider2D, Transform2D>()
+                .Concat(Without<CircleCollider2D, Transform2D>())
+                .Concat(Without<CharacterController2D, Transform2D>())
+                .Distinct()
+        );
+        Report(
+            "dynamic RigidBody2D without a Velocity2D does not fall or move by itself",
+            Where<RigidBody2D>(body => body.Type == BodyType.Dynamic)
+                .Where(entity => !Has<Velocity2D>(entity))
+        );
+        Report(
+            "Layer and CollidesWith rule out every collider in the world, so it passes through "
+                + "everything",
+            GetUncollidable(world)
+        );
+
+        Report(
             "CameraFollow targets an entity without a Transform2D (or a destroyed one), so the "
                 + "camera is not following",
             Where<CameraFollow>(follow => !Has<Transform2D>(follow.TargetEntity))
@@ -199,6 +217,54 @@ internal static class WorldInspection
     // Mirrors what MeshRenderSystem submits.
     private static IEnumerable<Entity> GetDrawn3D(World world) =>
         world.Query<MeshHandle, Transform3D, Material3D>().Select(match => match.Item1);
+
+    // Moving things only: level geometry that matches nothing is not waiting for a collision.
+    private static IEnumerable<Entity> GetUncollidable(World world)
+    {
+        var boxes = world
+            .Query<BoxCollider2D, Transform2D>()
+            .Select(match => (Entity: match.Item1, match.Item2.Layer, match.Item2.CollidesWith))
+            .ToList();
+        var all = world
+            .Query<CircleCollider2D, Transform2D>()
+            .Select(match => (Entity: match.Item1, match.Item2.Layer, match.Item2.CollidesWith))
+            .Concat(boxes)
+            .ToList();
+
+        var bodies = all.Where(collider =>
+            world.TryGetComponent<RigidBody2D>(collider.Entity, out var body)
+            && body.Type != BodyType.Static
+        );
+        // Character controllers only ever collide with boxes.
+        var controllers = world
+            .Query<CharacterController2D, Transform2D>()
+            .Select(match => (Entity: match.Item1, match.Item2.Layer, match.Item2.CollidesWith));
+        return bodies
+            .Where(mover => IsExcludedByAll(mover, all))
+            .Concat(controllers.Where(mover => IsExcludedByAll(mover, boxes)))
+            .Select(mover => mover.Entity)
+            .Distinct();
+
+        static bool IsExcludedByAll(
+            (Entity Entity, int Layer, uint CollidesWith) mover,
+            List<(Entity Entity, int Layer, uint CollidesWith)> colliders
+        )
+        {
+            var hasOther = false;
+            foreach (var other in colliders)
+            {
+                if (other.Entity == mover.Entity)
+                    continue;
+                if (
+                    (mover.CollidesWith & (1u << other.Layer)) != 0
+                    && (other.CollidesWith & (1u << mover.Layer)) != 0
+                )
+                    return false;
+                hasOther = true;
+            }
+            return hasOther;
+        }
+    }
 
     private static string ListEntities(World world, List<Entity> entities)
     {

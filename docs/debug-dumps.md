@@ -8,6 +8,7 @@ can debug from files instead of watching the window. It is native only.
 | `summary.md` | The exception after a crash, possible problems, which entities are in view, and any part that could not be written |
 | `screenshot.png` | The frame as drawn, including UI and any open editor overlay |
 | `world.json` | Every entity and component, one entity per line |
+| `physics.json` | Contacts and ignored overlaps, when the dump is [given the physics systems](#reading-physicsjson) |
 | `diagnostics.json` | Frame number and timing, window, active cameras, OpenGL details and pending error |
 
 ## Wiring it up
@@ -25,6 +26,13 @@ window.OnRender += delta =>
     renderSystem.Render();
     debugDump.AfterRender(delta);
 };
+```
+
+Games with physics should also hand over the systems they have:
+
+```csharp
+debugDump.Physics = physicsWorld; // PhysicsWorld2D
+debugDump.CharacterControllers = characterControllerSystem;
 ```
 
 `Request` writes to `dumps/dump-<timestamp>/` under the current directory; pass `outputDirectory` to
@@ -67,6 +75,8 @@ entities affected:
 - a transform or velocity that is `NaN` or infinite
 - something drawn with zero scale
 - a `Sprite`, `SpriteSheet`, `Tilemap` or `MeshHandle` missing a component it needs to be drawn
+- a collider without a `Transform2D`, or a dynamic `RigidBody2D` without a `Velocity2D`
+- a moving body or character controller whose `Layer` and `CollidesWith` match no collider
 - a component added to an entity after it was destroyed
 - a `CameraFollow` whose target is gone, a non-positive `Camera2D` zoom, several cameras, or 3D
   meshes without a `Camera3D`
@@ -75,6 +85,8 @@ They are hints: a game may do any of these on purpose. The section is left out w
 
 **In view** counts the drawn entities the active camera can see and names the others. Text, UI and
 particles are not counted, nor are meshes without `Aabb3D` bounds.
+
+**Physics** counts what `physics.json` lists.
 
 A missing texture file is not listed, because drawing it already throws an exception naming the file.
 
@@ -96,10 +108,36 @@ A missing texture file is not listed, because drawing it already throws an excep
 `WorldDump.Serialize(world)` (in `Yaeger.Core`) returns the same JSON without a window, for example in
 a test. It is for reading only; use [`SceneSaver`](scenes.md) for files you want to load again.
 
+## Reading `physics.json`
+
+```json
+{"a":{"entity":4,"tag":"crate"},"b":{"entity":9,"tag":"ledge"},"outcome":"PassedOneWay","normal":[0,1],"penetration":0.02,"point":[3,1.5]}
+```
+
+- `contacts` holds each pair `PhysicsWorld2D` found touching in its last step, with what it did:
+
+  | `outcome` | Meaning |
+  |---|---|
+  | `Resolved` | The bodies were pushed apart |
+  | `Trigger` | One side is a trigger, so the contact was only reported |
+  | `PassedOneWay` | A one-way platform let the other side through |
+  | `NoDynamicBody` | Neither side is a dynamic body, so nothing could be pushed |
+  | `InvalidNormal` | The contact had no usable direction |
+
+- `controllerContacts` and `controllerTriggers` hold what each `CharacterController2D` touched in its
+  last update.
+- `overlapsWithoutContact` is the place to look when something falls through something else. It lists
+  colliders that overlap now but made no contact, with the `reason`: the `Layer` of one is not in the other's `CollidesWith`,
+  a character controller ignores that kind of collider, a one-way platform let it through, or
+  something moved after the last physics update. Overlapping static geometry is left out.
+
+Only the moment of the dump counts: once something has fallen clear of the floor, they no longer overlap.
+Dump earlier, for example with `YAEGER_DUMP=<dir>@frame:<n>`. If two things you expected to touch are missing,
+compare their positions and collider sizes in `world.json`.
+
 ## Limits
 
-- State held inside systems, such as physics contacts or live particles, is not included; only
-  components are.
+- State held inside other systems, such as live particles, is not included.
 - A dump is one moment, not a replay.
 - A crash that isn't a .NET exception, such as a stack overflow or a fault inside a graphics driver,
   writes nothing.

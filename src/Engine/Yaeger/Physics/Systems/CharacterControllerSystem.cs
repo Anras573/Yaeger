@@ -92,6 +92,10 @@ public class CharacterControllerSystem : IUpdateSystem
     /// </summary>
     public IReadOnlyList<Contact> Contacts => _contacts;
 
+    /// <summary>The triggers each controller was inside at the end of the last <see cref="Update"/>.</summary>
+    internal IReadOnlyCollection<(Entity Controller, Entity Trigger)> ActiveTriggers =>
+        _activeTriggers;
+
     /// <summary>Raised (controller, trigger) the step a controller starts overlapping a trigger collider.</summary>
     public event Action<Entity, Entity>? OnTriggerEnter;
 

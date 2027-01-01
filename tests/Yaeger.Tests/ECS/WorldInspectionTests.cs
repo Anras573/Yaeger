@@ -1,6 +1,7 @@
 using System.Numerics;
 using Yaeger.ECS;
 using Yaeger.Graphics;
+using Yaeger.Physics.Components;
 
 namespace Yaeger.Tests.ECS;
 
@@ -167,5 +168,67 @@ public class WorldInspectionTests
         var line = Assert.Single(WorldInspection.DescribeView(world, aspectRatio: 1f));
 
         Assert.EndsWith("1 of 2 drawn entities are in view; outside: #3", line);
+    }
+
+    [Fact]
+    public void FindProblems_ShouldReportColliderWithoutTransform()
+    {
+        var world = new World();
+        world.AddComponent(world.CreateEntity("wall"), new BoxCollider2D(1, 1));
+
+        var problem = Assert.Single(WorldInspection.FindProblems(world));
+
+        Assert.Equal("collider without a Transform2D never collides: #1 \"wall\"", problem);
+    }
+
+    [Fact]
+    public void FindProblems_ShouldReportDynamicBodyWithoutVelocity()
+    {
+        var world = new World();
+        world.AddComponent(world.CreateEntity("crate"), RigidBody2D.CreateDynamic(1));
+        world.AddComponent(world.CreateEntity("wall"), RigidBody2D.CreateStatic());
+
+        var problem = Assert.Single(WorldInspection.FindProblems(world));
+
+        Assert.EndsWith("does not fall or move by itself: #1 \"crate\"", problem);
+    }
+
+    [Theory]
+    [InlineData(0u, true)]
+    [InlineData(1u << 3, false)]
+    public void FindProblems_ShouldReportControllerThatCanHitNothing(uint mask, bool isReported)
+    {
+        var world = new World();
+        var floor = world.CreateEntity("floor");
+        world.AddComponent(floor, Origin);
+        world.AddComponent(floor, new BoxCollider2D(4, 1, layer: 3));
+        var player = world.CreateEntity("player");
+        world.AddComponent(player, new Transform2D(new Vector2(0, -50)));
+        world.AddComponent(player, new CharacterController2D(Vector2.One, collidesWith: mask));
+
+        var problems = WorldInspection.FindProblems(world);
+
+        Assert.Equal(
+            isReported,
+            problems.Any(problem => problem.EndsWith("everything: #2 \"player\""))
+        );
+    }
+
+    [Fact]
+    public void FindProblems_ShouldReportOnlyMovingBodyExcludedByLayers()
+    {
+        var world = new World();
+        var floor = world.CreateEntity("floor");
+        world.AddComponent(floor, Origin);
+        world.AddComponent(floor, new BoxCollider2D(4, 1, collidesWith: 1 << 1));
+        var crate = world.CreateEntity("crate");
+        world.AddComponent(crate, Origin);
+        world.AddComponent(crate, new BoxCollider2D(1, 1, layer: 2));
+        world.AddComponent(crate, Velocity2D.Zero);
+        world.AddComponent(crate, RigidBody2D.CreateDynamic(1));
+
+        var problem = Assert.Single(WorldInspection.FindProblems(world));
+
+        Assert.EndsWith("everything: #2 \"crate\"", problem);
     }
 }
